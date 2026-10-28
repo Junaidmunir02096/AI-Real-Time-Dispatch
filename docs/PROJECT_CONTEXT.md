@@ -1,0 +1,106 @@
+# DispatchIQ project context
+
+## Overview
+
+DispatchIQ — AI Real-Time Dispatch & Operations Engine is a Final Year Project for coordinating delivery fleets. Its product goal is to help operations teams manage drivers and orders, review explainable assignment recommendations, monitor delivery progress, identify delays, and evaluate whether intelligent dispatch methods improve operational outcomes.
+
+The current repository is an interactive **frontend prototype**, not a production dispatch platform. Simulated labels in the UI are intentional and must remain clear until real services exist.
+
+## Core users
+
+- **Fleet manager:** reviews fleet availability, utilization, and settings.
+- **Dispatcher:** creates orders, reviews recommendations, and approves assignments.
+- **Operations administrator:** manages driver/order records and operational configuration.
+- **Driver (planned mobile user):** receives assignments and sends authorized status/location updates.
+- **FYP evaluator/researcher:** reviews architecture, reproducibility, baselines, metrics, and limitations.
+
+## Verified current implementation
+
+### Installed stack
+
+- React 19 and React DOM
+- Vite 8
+- TypeScript 7 configuration with no-emit build checking
+- Tailwind CSS 4 through the Vite plugin
+- React Router 7
+- Lucide React icons
+- Recharts
+- Oxlint
+
+Version numbers describe the currently installed package manifest and may evolve; inspect `package.json` before relying on them.
+
+### Existing functionality
+
+- Routes for operations overview, live fleet, orders, dispatch center, drivers, analytics, settings, and not-found handling.
+- Responsive sidebar/top bar and reusable UI primitives.
+- Deterministic dashboards, analytics charts, filters, tables, dialogs, and form interactions.
+- Driver and order create/edit/cancel/assignment interactions stored in local component or mock state.
+- A simulated CSS fleet map with static marker coordinates; it is not a GIS map.
+- Loading, error, empty, success/notice, and confirmation patterns in much of the UI.
+- Domain types, service interfaces, API envelope/endpoint definitions, mock services, and a transport-injected REST adapter factory.
+- Environment placeholders for data source, API base URL, and Socket URL.
+
+### Current data flow
+
+1. Pages call the `appServices` composition point.
+2. `appServices` always resolves to `mockServices` today.
+3. Mock services read deterministic datasets from `src/data`.
+4. `useServiceResource` exposes loading, error, and resolved data.
+5. Several page mutations are local UI updates and are not persisted through the service layer.
+
+`VITE_DATA_SOURCE=rest` does not activate REST. There is no concrete HTTP client, authentication flow, cache/query layer, or Socket.IO client in this repository.
+
+## Main domain entities
+
+- Driver and `FleetDriver`
+- Order, `DispatchOrder`, and `OperationsOrder`
+- Assignment and assignment recommendation/reasons
+- Driver and order statuses
+- Geographic point and simulated fleet marker
+- Fleet snapshot and dashboard overview
+- Analytics report and date range
+- Company, dispatch, notification, and workspace settings
+
+The TypeScript source of truth is currently `src/types/dispatch.ts` plus service input contracts in `src/services/contracts.ts`. These frontend models are provisional until backend/domain contracts are jointly designed.
+
+## Planned capabilities — not implemented here
+
+- Node.js/Express TypeScript API
+- PostgreSQL, PostGIS, Prisma, migrations, constraints, and repositories
+- Zod request/environment validation
+- Secure authentication, sessions/tokens, and role-based authorization
+- Socket.IO tracking and operational events
+- Real geospatial map, route/travel-time provider, and location freshness processing
+- Concurrency-safe assignment and complete order/driver state machines
+- Python/FastAPI inference service
+- ETA and delay-risk models, optimization algorithms, experiment tracking, and model registry/versioning
+- React Native driver application
+- Production observability, deployment, and operations
+
+Planned choices require an approved architecture phase and may change after feasibility research. Their mention is not installation approval.
+
+## FYP goals
+
+1. Deliver a coherent operations workflow with clear mock/live boundaries.
+2. Implement safe domain rules for drivers, orders, assignment, tracking, and delivery state.
+3. Evaluate an explainable dispatch method against simple baselines using reproducible scenarios or data.
+4. If sufficient data exists, evaluate ETA/delay prediction with honest train/validation/test methodology.
+5. Demonstrate realtime synchronization and operational failure handling at an FYP-appropriate scale.
+6. Document decisions, limitations, security/privacy considerations, and measurable results.
+
+## Current limitations and risks
+
+- No backend, database, persistence, authentication, authorization, realtime transport, ML code, or mobile app.
+- No automated test runner, test files, coverage tooling, E2E tooling, or `test` script.
+- No Figma source, Figma URL, exported design specification, or comparison screenshots were found. The working frontend is the current visual reference until design evidence is supplied.
+- The map is simulated and uses UI percentages rather than latitude/longitude rendering.
+- Mutation behavior is split between service definitions and page-local implementations, which must be unified during API migration.
+- Repeated hard-coded timestamps/date labels and zero coordinates are demo fixtures, not live data.
+- No frontend error boundary, protected routes, session lifecycle, or server-state cache is implemented.
+- API and Socket environment values can be configured even though no real clients consume them; UI and docs must not imply connectivity.
+- Accessibility has useful foundations, but needs formal keyboard, screen-reader, contrast, chart, and responsive verification.
+- Large JSX expressions and minimal automated checks increase regression risk as the prototype grows.
+
+## Product and data language
+
+Use **simulated**, **mock**, **recommendation**, and **heuristic score** accurately. Reserve **live**, **real-time**, **prediction**, **probability**, and **AI/ML model** for implementations supported by evidence. Driver location data is sensitive operational/personal data and requires purpose limitation, authorization, retention rules, and sanitized research exports.

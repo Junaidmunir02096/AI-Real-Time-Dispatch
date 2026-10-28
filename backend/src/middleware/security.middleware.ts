@@ -1,0 +1,18 @@
+import { rateLimit } from 'express-rate-limit'
+import { env } from '../config/env.js'
+import { AppError } from '../errors/app-error.js'
+
+export const apiRateLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MS,
+  limit: env.RATE_LIMIT_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (request) => request.path.endsWith('/health'),
+  handler: (_request, _response, next) => {
+    next(new AppError({
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many requests. Please try again later.',
+      statusCode: 429,
+    }))
+  },
+})
