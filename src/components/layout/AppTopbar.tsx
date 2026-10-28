@@ -1,0 +1,12 @@
+import { useState } from 'react'
+import { Bell, Menu, Search, X } from 'lucide-react'
+import { Button } from '../ui/Button'
+import { Input } from '../ui/Input'
+import { StatusBadge } from '../ui/StatusBadge'
+
+interface AppTopbarProps { onMenuToggle: () => void; onNotifications: () => void }
+
+export function AppTopbar({ onMenuToggle, onNotifications }: AppTopbarProps) {
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false)
+  return <header className={`relative flex items-center justify-between border-b border-border-subtle bg-white px-4 transition-[height] sm:px-7 ${isMobileSearchOpen ? 'h-[130px] items-start pt-[19px] sm:h-[78px] sm:items-center sm:pt-0' : 'h-[78px]'}`}><div className="flex items-center gap-3"><Button variant="ghost" size="sm" className="size-10 !px-0 md:hidden" aria-label="Open navigation" onClick={onMenuToggle}><Menu size={19} /></Button><div className="hidden w-[340px] sm:block"><Input density="compact" startAdornment={<Search size={17} aria-hidden="true" />} placeholder="Search orders, drivers..." aria-label="Search orders and drivers" /></div><Button variant="ghost" size="sm" className="size-10 !px-0 sm:hidden" aria-label={isMobileSearchOpen ? 'Close search' : 'Open search'} aria-expanded={isMobileSearchOpen} onClick={() => setIsMobileSearchOpen((isOpen) => !isOpen)}>{isMobileSearchOpen ? <X size={18} /> : <Search size={17} />}</Button></div><div className="flex items-center gap-2.5 sm:gap-5"><StatusBadge tone="success" className="hidden sm:inline-flex">All systems online</StatusBadge><Button variant="ghost" size="sm" className="size-[38px] !rounded-control !bg-surface-canvas !px-0 text-brand-primary" aria-label="Notifications" onClick={onNotifications}><Bell size={16} /></Button><div className="flex items-center gap-3 text-left" aria-label="Admin profile"><span className="grid size-[37px] place-items-center rounded-full bg-brand-soft text-xs font-bold text-text-primary">JM</span><span className="hidden text-sm sm:block"><strong className="block font-semibold text-text-primary">Admin</strong><small className="block text-[11px] text-text-secondary">Fleet Manager</small></span></div></div>{isMobileSearchOpen && <div className="absolute inset-x-4 bottom-3 sm:hidden"><Input density="compact" autoFocus startAdornment={<Search size={16} aria-hidden="true" />} placeholder="Search orders, drivers..." aria-label="Search orders and drivers" /></div>}</header>
+}

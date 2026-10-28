@@ -1,0 +1,57 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", Arial, sans-serif;
+  --color-brand-primary: #346df1;
+  --color-brand-primary-hover: #275ddc;
+  --color-brand-light: #6da8ff;
+  --color-brand-soft: #eaf1ff;
+  --color-surface-canvas: #f5f7fb;
+  --color-surface-muted: #f5f7fa;
+  --color-surface-info: #f2f6ff;
+  --color-surface-sidebar: #101a31;
+  --color-surface-sidebar-active: #26395d;
+  --color-surface-sidebar-hover: #1b2a48;
+  --color-text-primary: #16213a;
+  --color-text-secondary: #7d899c;
+  --color-text-placeholder: #a0aabc;
+  --color-text-sidebar: #a4b1c7;
+  --color-text-sidebar-muted: #7183a6;
+  --color-text-sidebar-status: #b5c1d4;
+  --color-border-default: #e6eaf1;
+  --color-border-subtle: #e6eaf1;
+  --color-border-sidebar: #34405a;
+  --color-status-online: #16af91;
+  --color-status-success: #13865e;
+  --color-status-success-surface: #e4f7ee;
+  --color-status-positive: #22946c;
+  --color-status-info: #4168b6;
+  --color-status-info-surface: #edf2ff;
+  --color-status-warning: #a77728;
+  --color-status-warning-surface: #fff1dc;
+  --color-status-danger: #be5258;
+  --color-status-danger-hover: #a4434a;
+  --color-status-danger-surface: #fde7e8;
+  --color-map-surface: #eef3f0;
+  --color-map-block-green: #d8e8dc;
+  --color-map-block-neutral: #e2e9e1;
+  --color-map-block-blue: #dce4ed;
+  --color-map-block-park: #bad8c5;
+  --color-map-label: #97a7a1;
+  --spacing-4\.5: 1.125rem;
+  --spacing-18: 4.5rem;
+  --spacing-85: 21.25rem;
+  --radius-card: 0.875rem;
+  --radius-control: 0.625rem;
+  --radius-button: 0.625rem;
+  --shadow-modal: 0 24px 60px rgb(16 26 49 / 25%);
+}
+
+@layer base {
+  html { font-family: var(--font-sans); background: var(--color-surface-canvas); }
+  body { margin: 0; min-width: 20rem; overflow-x: hidden; }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 2px; }
+}
