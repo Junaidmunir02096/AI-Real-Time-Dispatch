@@ -8,7 +8,7 @@ import { Input } from '../components/ui/Input'
 import { InlineNotice } from '../components/ui/InlineNotice'
 import { EmptyState, ErrorState, PageLoadingSkeleton } from '../components/ui/States'
 import { useServiceResource } from '../hooks/useServiceResource'
-import { appServices } from '../services'
+import { appServices, activeDataSource } from '../services'
 import type { DriverStatus, FleetDriver } from '../types/dispatch'
 
 type DriverFilter = DriverStatus | 'all'
@@ -29,6 +29,15 @@ export function DriversPage() {
   const filteredDrivers = drivers.filter((driver) => (statusFilter === 'all' || driver.status === statusFilter) && `${driver.name} ${driver.vehicleType} ${driver.vehicleLabel}`.toLowerCase().includes(query.toLowerCase()))
   const selectedDriver = drivers.find((driver) => driver.id === selectedDriverId) ?? drivers[0]
   const addDriver = (fields: DriverFormFields) => {
+    if (activeDataSource === 'rest') {
+      appServices.drivers.create(fields).then(() => loadDrivers()).then(() => {
+        setLocalDrivers(null)
+        setNotice('Driver was created.')
+      }).catch((error) => {
+        setNotice(`Failed to create driver: ${(error as Error).message}`)
+      })
+      return
+    }
     const createdDriver: FleetDriver = { id: `drv-local-${drivers.length + 1}`, initials: initialsFor(fields.name), name: fields.name, status: fields.status, activeOrderCount: 0, capacity: fields.capacity, deliveriesToday: 0, rating: 4.7, vehicleType: fields.vehicleType, vehicleLabel: fields.vehicleLabel, currentLocation: { latitude: 0, longitude: 0, label: 'Dispatch HQ · simulated' } }
     setLocalDrivers((current) => [createdDriver, ...(current ?? drivers)])
     setSelectedDriverId(createdDriver.id)
@@ -37,6 +46,15 @@ export function DriversPage() {
   }
   const saveDriver = (fields: DriverFormFields) => {
     if (!editingDriver) return
+    if (activeDataSource === 'rest') {
+      appServices.drivers.update(selectedDriver!.id, fields).then(() => loadDrivers()).then(() => {
+        setLocalDrivers(null)
+        setNotice(`${fields.name}'s profile was updated.`)
+      }).catch((error) => {
+        setNotice(`Failed to update driver: ${(error as Error).message}`)
+      })
+      return
+    }
     setLocalDrivers((current) => (current ?? drivers).map((driver) => driver.id === editingDriver.id ? { ...driver, ...fields, initials: initialsFor(fields.name), activeOrderCount: fields.status === 'offline' ? 0 : driver.activeOrderCount, currentOrderId: fields.status === 'offline' ? undefined : driver.currentOrderId } : driver))
     setEditingDriver(null)
     setNotice(`${fields.name}'s local profile was updated.`)

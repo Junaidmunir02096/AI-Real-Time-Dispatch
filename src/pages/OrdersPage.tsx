@@ -11,7 +11,7 @@ import { Input } from '../components/ui/Input'
 import { InlineNotice } from '../components/ui/InlineNotice'
 import { EmptyState, ErrorState, PageLoadingSkeleton } from '../components/ui/States'
 import { useServiceResource } from '../hooks/useServiceResource'
-import { appServices } from '../services'
+import { appServices, activeDataSource } from '../services'
 import type { OperationsOrder, OrderStatus } from '../types/dispatch'
 
 type OrderFilter = OrderStatus | 'all'
@@ -32,6 +32,21 @@ export function OrdersPage() {
   const selectedOrder = orders.find((order) => order.id === selectedOrderId) ?? orders[0]
 
   const createOrder = (draft: NewOrderDraft) => {
+    if (activeDataSource === 'rest') {
+      const input: CreateOrderInput = {
+        customerName: draft.customerName,
+        dropoffLabel: draft.dropoff,
+        pickupLabel: draft.pickup,
+        priority: draft.priority,
+      }
+      appServices.orders.create(input).then(() => loadOrders()).then(() => {
+        setLocalOrders(null)
+        setNotice('Order was created.')
+      }).catch((error) => {
+        setNotice(`Failed to create order: ${(error as Error).message}`)
+      })
+      return
+    }
     const createdOrder: OperationsOrder = { id: `DQ-${3700 + orders.length}`, customerName: draft.customerName, priority: draft.priority, status: 'unassigned', requestedLabel: 'Just now', updatedLabel: 'New mock request', requestedAt: '2026-10-28T14:48:00+05:00', estimatedDeliveryMinutes: 20, pickup: { latitude: 0, longitude: 0, label: draft.pickup }, dropoff: { latitude: 0, longitude: 0, label: draft.dropoff } }
     setLocalOrders((current) => [createdOrder, ...(current ?? orders)])
     setSelectedOrderId(createdOrder.id)
@@ -40,12 +55,30 @@ export function OrdersPage() {
   }
   const saveOrder = (fields: EditableOrderFields) => {
     if (!editingOrder) return
+    if (activeDataSource === 'rest') {
+      appServices.orders.update(selectedOrder!.id, fields).then(() => loadOrders()).then(() => {
+        setLocalOrders(null)
+        setNotice(`${fields.customerName}'s order was updated.`)
+      }).catch((error) => {
+        setNotice(`Failed to update order: ${(error as Error).message}`)
+      })
+      return
+    }
     setLocalOrders((current) => (current ?? orders).map((order) => order.id === editingOrder.id ? { ...order, customerName: fields.customerName, priority: fields.priority, pickup: { ...order.pickup, label: fields.pickup }, dropoff: { ...order.dropoff, label: fields.dropoff }, updatedLabel: 'Edited just now' } : order))
     setEditingOrder(null)
     setNotice(`Order #${editingOrder.id} was updated.`)
   }
   const cancelOrder = () => {
     if (!selectedOrder || selectedOrder.status === 'cancelled' || selectedOrder.status === 'delivered') return
+    if (activeDataSource === 'rest') {
+      appServices.orders.cancel(selectedOrder.id).then(() => loadOrders()).then(() => {
+        setLocalOrders(null)
+        setNotice(`Order #${selectedOrder.id} was cancelled.`)
+      }).catch((error) => {
+        setNotice(`Failed to cancel order: ${(error as Error).message}`)
+      })
+      return
+    }
     setLocalOrders((current) => (current ?? orders).map((order) => order.id === selectedOrder.id ? { ...order, status: 'cancelled', updatedLabel: 'Cancelled just now' } : order))
     setIsCancelOpen(false)
     setNotice(`Order #${selectedOrder.id} was cancelled in this mock workspace.`)
