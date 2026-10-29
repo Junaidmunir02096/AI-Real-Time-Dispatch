@@ -1,6 +1,8 @@
-# DispatchIQ frontend
+# DispatchIQ
 
-DispatchIQ is a React + Vite + TypeScript operations frontend. It remains fully mock-backed today, while its UI reads operational data through service contracts that can be replaced by a future Node.js REST and Socket.IO implementation.
+DispatchIQ includes a React + Vite + TypeScript operations frontend and an Express + PostgreSQL backend. Secure dashboard authentication and database-backed driver, order, and dashboard APIs are implemented. The operational UI remains mock-backed until a separate frontend data-integration phase.
+
+Backend setup and database commands are documented in [`backend/README.md`](backend/README.md).
 
 ## Architecture
 

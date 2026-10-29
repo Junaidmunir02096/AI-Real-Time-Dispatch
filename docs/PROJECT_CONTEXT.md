@@ -26,6 +26,11 @@ The current repository is an interactive **frontend prototype**, not a productio
 - Lucide React icons
 - Recharts
 - Oxlint
+- Express 5 backend foundation
+- PostgreSQL 17 local Docker development option
+- Prisma ORM, Prisma Client, and PostgreSQL adapter pinned to 7.10.1
+- Zod runtime/environment validation
+- Node.js test runner and Supertest backend tests
 
 Version numbers describe the currently installed package manifest and may evolve; inspect `package.json` before relying on them.
 
@@ -39,6 +44,12 @@ Version numbers describe the currently installed package manifest and may evolve
 - Loading, error, empty, success/notice, and confirmation patterns in much of the UI.
 - Domain types, service interfaces, API envelope/endpoint definitions, mock services, and a transport-injected REST adapter factory.
 - Environment placeholders for data source, API base URL, and Socket URL.
+- Versioned Express API infrastructure with security middleware, structured errors/logging, and `GET /api/v1/health`.
+- PostgreSQL relational schema for organizations, users, drivers, current/location history, orders, assignments, delivery events, dispatch decisions, and audit logs.
+- Reviewed initial migration, fictional idempotent development seed, database repositories, and database-backed integration tests.
+- Argon2id password hashing, opaque PostgreSQL sessions, HttpOnly cookies, CSRF protection, login throttling, and ADMIN/DISPATCHER/DRIVER authorization foundations.
+- React login and access-denied screens, in-memory authentication state, refresh restoration, protected dashboard routes, and logout.
+- Authenticated PostgreSQL-backed APIs for driver CRUD/activation, order CRUD/cancellation/status history, and dashboard metrics, including pagination, filtering, sorting, optimistic versions, audit logs, and legal state validation.
 
 ### Current data flow
 
@@ -49,6 +60,8 @@ Version numbers describe the currently installed package manifest and may evolve
 5. Several page mutations are local UI updates and are not persisted through the service layer.
 
 `VITE_DATA_SOURCE=rest` does not activate REST. There is no concrete HTTP client, authentication flow, cache/query layer, or Socket.IO client in this repository.
+
+The backend persistence, dashboard authentication, and driver/order/dashboard APIs are implemented. The React operational pages still use mock services after login and require a separate integration phase before PostgreSQL data appears in the UI.
 
 ## Main domain entities
 
@@ -65,10 +78,9 @@ The TypeScript source of truth is currently `src/types/dispatch.ts` plus service
 
 ## Planned capabilities — not implemented here
 
-- Node.js/Express TypeScript API
-- PostgreSQL, PostGIS, Prisma, migrations, constraints, and repositories
-- Zod request/environment validation
-- Secure authentication, sessions/tokens, and role-based authorization
+- Dispatch recommendation/assignment and settings business REST endpoints
+- PostGIS or another geospatial strategy if later query requirements justify it
+- Expanded resource-level authorization as business endpoints are introduced
 - Socket.IO tracking and operational events
 - Real geospatial map, route/travel-time provider, and location freshness processing
 - Concurrency-safe assignment and complete order/driver state machines
@@ -90,14 +102,15 @@ Planned choices require an approved architecture phase and may change after feas
 
 ## Current limitations and risks
 
-- No backend, database, persistence, authentication, authorization, realtime transport, ML code, or mobile app.
-- No automated test runner, test files, coverage tooling, E2E tooling, or `test` script.
+- No operational frontend API connection, dispatch recommendation/assignment API, realtime transport, ML code, or mobile app. Driver/order/dashboard endpoints enforce resource-level organization and role boundaries.
+- Backend API/repository tests exist; frontend component/E2E tests and coverage tooling do not.
 - No Figma source, Figma URL, exported design specification, or comparison screenshots were found. The working frontend is the current visual reference until design evidence is supplied.
 - The map is simulated and uses UI percentages rather than latitude/longitude rendering.
 - Mutation behavior is split between service definitions and page-local implementations, which must be unified during API migration.
 - Repeated hard-coded timestamps/date labels and zero coordinates are demo fixtures, not live data.
 - No frontend error boundary, protected routes, session lifecycle, or server-state cache is implemented.
 - API and Socket environment values can be configured even though no real clients consume them; UI and docs must not imply connectivity.
+- PostgreSQL is locally configured on host port `5433` to avoid an existing service on `5432`; deployment/database hosting remains undecided.
 - Accessibility has useful foundations, but needs formal keyboard, screen-reader, contrast, chart, and responsive verification.
 - Large JSX expressions and minimal automated checks increase regression risk as the prototype grows.
 

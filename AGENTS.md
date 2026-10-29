@@ -19,10 +19,12 @@ DispatchIQ is an FYP operations platform for fleet managers and dispatchers. It 
 
 ## Verified technology baseline
 
-- Installed: React, Vite, TypeScript, Tailwind CSS v4, React Router, Lucide React, Recharts, and Oxlint.
+- Installed frontend: React, Vite, TypeScript, Tailwind CSS v4, React Router, Lucide React, Recharts, and Oxlint.
+- Installed backend foundation: Express 5, TypeScript, Zod, PostgreSQL 17 for local Docker development, and pinned Prisma ORM 7.10.1 with the PostgreSQL driver adapter.
 - Current data source: deterministic mock data through typed service contracts.
-- Present but inactive: REST contract/adapter definitions and API/Socket URL configuration placeholders.
-- Not currently implemented: server, database, authentication, real network client, Socket.IO gateway, real map provider, ML service/model, mobile app, or automated test framework.
+- Implemented backend: relational persistence, reviewed migrations, fictional development seed, database health, secure authentication, role middleware, and database-backed driver/order/dashboard REST modules with API/repository tests under `backend/`.
+- Present but inactive: frontend REST contract/adapter definitions and API/Socket URL configuration placeholders.
+- Not currently implemented: frontend operational-data API composition, Socket.IO gateway, real map provider, ML service/model, or mobile app. Dashboard authentication and backend business APIs are implemented for admin/dispatcher access.
 - Preserve the existing design tokens in `src/styles/index.css`, reusable primitives in `src/components/ui`, responsive layout, and current user workflows.
 
 Never add a planned technology merely because it appears in documentation. Propose dependencies with a concrete need, alternatives, cost, and verification plan; obtain approval before significant stack changes.
