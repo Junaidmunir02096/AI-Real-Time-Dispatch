@@ -16,3 +16,17 @@ export const apiRateLimiter = rateLimit({
     }))
   },
 })
+
+export const loginRateLimiter = rateLimit({
+  windowMs: env.LOGIN_RATE_LIMIT_WINDOW_MS,
+  limit: env.LOGIN_RATE_LIMIT_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_request, _response, next) => {
+    next(new AppError({
+      code: 'LOGIN_RATE_LIMIT_EXCEEDED',
+      message: 'Too many login attempts. Please try again later.',
+      statusCode: 429,
+    }))
+  },
+})

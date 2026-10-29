@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import request from 'supertest'
 import { createApp } from '../src/app.js'
+import { disconnectDatabase } from '../src/database/prisma.js'
 
 const app = createApp()
+
+after(async () => {
+  await disconnectDatabase()
+})
 
 test('GET /api/v1/health returns a successful health response', async () => {
   const response = await request(app)
@@ -13,6 +18,7 @@ test('GET /api/v1/health returns a successful health response', async () => {
 
   assert.equal(response.body.data.status, 'ok')
   assert.equal(response.body.data.service, 'dispatchiq-api')
+  assert.equal(response.body.data.database.status, 'up')
   assert.equal(typeof response.body.data.timestamp, 'string')
   assert.equal(typeof response.body.data.uptimeSeconds, 'number')
   assert.equal(typeof response.body.requestId, 'string')

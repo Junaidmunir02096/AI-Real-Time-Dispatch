@@ -10,6 +10,15 @@ const isHttpOrigin = (value: string) => {
   }
 }
 
+const isPostgresUrl = (value: string) => {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'postgresql:' || url.protocol === 'postgres:'
+  } catch {
+    return false
+  }
+}
+
 const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().trim().min(1).default('0.0.0.0'),
@@ -19,6 +28,13 @@ const environmentSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
+  DATABASE_URL: z.string().min(1).refine(isPostgresUrl, 'DATABASE_URL must be a valid PostgreSQL connection URL.'),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+  DATABASE_CONNECTION_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(5000),
+  SESSION_COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('dispatchiq_session'),
+  SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+  LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100).default(5),
 })
 
 export type Environment = z.infer<typeof environmentSchema>

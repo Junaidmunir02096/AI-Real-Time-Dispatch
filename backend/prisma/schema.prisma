@@ -1,0 +1,328 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN      @map("admin")
+  DISPATCHER @map("dispatcher")
+  DRIVER     @map("driver")
+
+  @@map("user_role")
+}
+
+enum DriverStatus {
+  AVAILABLE @map("available")
+  ON_TRIP   @map("on_trip")
+  OFFLINE   @map("offline")
+
+  @@map("driver_status")
+}
+
+enum OrderPriority {
+  NORMAL @map("normal")
+  HIGH   @map("high")
+  URGENT @map("urgent")
+
+  @@map("order_priority")
+}
+
+enum OrderStatus {
+  UNASSIGNED @map("unassigned")
+  ASSIGNED   @map("assigned")
+  IN_TRANSIT @map("in_transit")
+  DELIVERED  @map("delivered")
+  CANCELLED  @map("cancelled")
+
+  @@map("order_status")
+}
+
+enum AssignmentStatus {
+  APPROVED  @map("approved")
+  ACTIVE    @map("active")
+  COMPLETED @map("completed")
+  CANCELLED @map("cancelled")
+  REJECTED  @map("rejected")
+
+  @@map("assignment_status")
+}
+
+enum DeliveryEventType {
+  ORDER_CREATED  @map("order_created")
+  DRIVER_ASSIGNED @map("driver_assigned")
+  IN_TRANSIT     @map("in_transit")
+  DELIVERED      @map("delivered")
+  CANCELLED      @map("cancelled")
+  STATUS_CHANGED @map("status_changed")
+
+  @@map("delivery_event_type")
+}
+
+enum DispatchDecisionType {
+  RECOMMENDATION @map("recommendation")
+  APPROVAL       @map("approval")
+  REJECTION      @map("rejection")
+  OVERRIDE       @map("override")
+
+  @@map("dispatch_decision_type")
+}
+
+model Organization {
+  id                String             @id @default(uuid()) @db.Uuid
+  slug              String             @unique @db.VarChar(80)
+  name              String             @db.VarChar(160)
+  baseCity          String?            @map("base_city") @db.VarChar(160)
+  supportEmail      String?            @map("support_email") @db.VarChar(320)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  users             User[]
+  drivers           Driver[]
+  driverLocations   DriverLocation[]
+  locationHistory   LocationHistory[]
+  orders            Order[]
+  assignments       Assignment[]
+  deliveryEvents    DeliveryEvent[]
+  dispatchDecisions DispatchDecision[]
+  auditLogs         AuditLog[]
+
+  @@map("organizations")
+}
+
+model User {
+  id                  String             @id @default(uuid()) @db.Uuid
+  organizationId      String             @map("organization_id") @db.Uuid
+  email               String             @unique @db.VarChar(320)
+  displayName         String             @map("display_name") @db.VarChar(160)
+  role                UserRole
+  isActive            Boolean            @default(true) @map("is_active")
+  passwordHash        String?            @map("password_hash") @db.Text
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization        Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  driver              Driver?
+  approvedAssignments Assignment[]       @relation("AssignmentApprovedBy")
+  deliveryEvents      DeliveryEvent[]    @relation("DeliveryEventActor")
+  dispatchDecisions   DispatchDecision[] @relation("DispatchDecisionActor")
+  auditLogs           AuditLog[]         @relation("AuditActor")
+  sessions            Session[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId, role])
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  csrfToken  String    @map("csrf_token") @db.VarChar(64)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Driver {
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @map("organization_id") @db.Uuid
+  userId            String?           @unique @map("user_id") @db.Uuid
+  referenceCode     String            @map("reference_code") @db.VarChar(40)
+  name              String            @db.VarChar(160)
+  isActive          Boolean           @default(true) @map("is_active")
+  status            DriverStatus      @default(OFFLINE)
+  vehicleLabel      String            @map("vehicle_label") @db.VarChar(80)
+  vehicleType       String            @map("vehicle_type") @db.VarChar(120)
+  capacity          Int               @default(1)
+  rating            Decimal           @default(0) @db.Decimal(3, 2)
+  version           Int               @default(1)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user              User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  currentLocation   DriverLocation?
+  locationHistory   LocationHistory[]
+  assignments       Assignment[]
+  dispatchDecisions DispatchDecision[]
+
+  @@unique([organizationId, referenceCode])
+  @@unique([organizationId, vehicleLabel])
+  @@index([organizationId, status])
+  @@index([organizationId, isActive, status])
+  @@map("drivers")
+}
+
+model DriverLocation {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  driverId       String       @unique @map("driver_id") @db.Uuid
+  latitude       Decimal      @db.Decimal(9, 6)
+  longitude      Decimal      @db.Decimal(9, 6)
+  label          String?      @db.VarChar(240)
+  accuracyMeters Decimal?     @map("accuracy_meters") @db.Decimal(8, 2)
+  recordedAt     DateTime     @map("recorded_at") @db.Timestamptz(3)
+  receivedAt     DateTime     @default(now()) @map("received_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  driver         Driver       @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, recordedAt])
+  @@map("driver_locations")
+}
+
+model LocationHistory {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  driverId       String       @map("driver_id") @db.Uuid
+  latitude       Decimal      @db.Decimal(9, 6)
+  longitude      Decimal      @db.Decimal(9, 6)
+  label          String?      @db.VarChar(240)
+  accuracyMeters Decimal?     @map("accuracy_meters") @db.Decimal(8, 2)
+  recordedAt     DateTime     @map("recorded_at") @db.Timestamptz(3)
+  receivedAt     DateTime     @default(now()) @map("received_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  driver         Driver       @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([driverId, recordedAt(sort: Desc)])
+  @@index([organizationId, recordedAt(sort: Desc)])
+  @@map("location_history")
+}
+
+model Order {
+  id                       String             @id @default(uuid()) @db.Uuid
+  organizationId           String             @map("organization_id") @db.Uuid
+  referenceCode            String             @map("reference_code") @db.VarChar(40)
+  customerName             String             @map("customer_name") @db.VarChar(160)
+  pickupLabel              String             @map("pickup_label") @db.VarChar(240)
+  pickupLatitude           Decimal?           @map("pickup_latitude") @db.Decimal(9, 6)
+  pickupLongitude          Decimal?           @map("pickup_longitude") @db.Decimal(9, 6)
+  dropoffLabel             String             @map("dropoff_label") @db.VarChar(240)
+  dropoffLatitude          Decimal?           @map("dropoff_latitude") @db.Decimal(9, 6)
+  dropoffLongitude         Decimal?           @map("dropoff_longitude") @db.Decimal(9, 6)
+  priority                 OrderPriority      @default(NORMAL)
+  status                   OrderStatus        @default(UNASSIGNED)
+  requestedAt              DateTime           @default(now()) @map("requested_at") @db.Timestamptz(3)
+  promisedDeliveryAt       DateTime?          @map("promised_delivery_at") @db.Timestamptz(3)
+  estimatedDeliveryMinutes Int                @map("estimated_delivery_minutes")
+  cancelledAt              DateTime?          @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason       String?            @map("cancellation_reason") @db.VarChar(500)
+  deliveredAt              DateTime?          @map("delivered_at") @db.Timestamptz(3)
+  version                  Int                @default(1)
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization             Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignments              Assignment[]
+  deliveryEvents           DeliveryEvent[]
+  dispatchDecisions        DispatchDecision[]
+
+  @@unique([organizationId, referenceCode])
+  @@index([organizationId, status, requestedAt(sort: Desc)])
+  @@index([organizationId, priority, requestedAt(sort: Desc)])
+  @@map("orders")
+}
+
+model Assignment {
+  id                 String              @id @default(uuid()) @db.Uuid
+  organizationId     String              @map("organization_id") @db.Uuid
+  orderId            String              @map("order_id") @db.Uuid
+  driverId           String              @map("driver_id") @db.Uuid
+  dispatchDecisionId String?             @unique @map("dispatch_decision_id") @db.Uuid
+  status             AssignmentStatus    @default(APPROVED)
+  pickupEtaMinutes   Int?                @map("pickup_eta_minutes")
+  approvedByUserId   String?             @map("approved_by_user_id") @db.Uuid
+  approvedAt         DateTime            @default(now()) @map("approved_at") @db.Timestamptz(3)
+  startedAt          DateTime?           @map("started_at") @db.Timestamptz(3)
+  completedAt        DateTime?           @map("completed_at") @db.Timestamptz(3)
+  cancelledAt        DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?             @map("cancellation_reason") @db.VarChar(500)
+  version            Int                 @default(1)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order              Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  driver             Driver              @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  dispatchDecision   DispatchDecision?   @relation("DecisionAssignment", fields: [dispatchDecisionId], references: [id], onDelete: SetNull)
+  approvedByUser     User?                @relation("AssignmentApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  deliveryEvents     DeliveryEvent[]
+
+  @@index([organizationId, status])
+  @@index([orderId, status])
+  @@index([driverId, status])
+  @@map("assignments")
+}
+
+model DeliveryEvent {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  orderId        String            @map("order_id") @db.Uuid
+  assignmentId   String?           @map("assignment_id") @db.Uuid
+  actorUserId    String?           @map("actor_user_id") @db.Uuid
+  type           DeliveryEventType
+  fromStatus     OrderStatus?      @map("from_status")
+  toStatus       OrderStatus?      @map("to_status")
+  note           String?           @db.VarChar(500)
+  metadata       Json?
+  occurredAt     DateTime          @map("occurred_at") @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order          Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  assignment     Assignment?       @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  actorUser      User?             @relation("DeliveryEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, occurredAt(sort: Desc)])
+  @@index([organizationId, occurredAt(sort: Desc)])
+  @@map("delivery_events")
+}
+
+model DispatchDecision {
+  id               String               @id @default(uuid()) @db.Uuid
+  organizationId   String               @map("organization_id") @db.Uuid
+  orderId          String               @map("order_id") @db.Uuid
+  driverId         String?              @map("driver_id") @db.Uuid
+  actorUserId      String?              @map("actor_user_id") @db.Uuid
+  type             DispatchDecisionType
+  score            Decimal?             @db.Decimal(5, 2)
+  pickupEtaMinutes Int?                 @map("pickup_eta_minutes")
+  policyVersion    String               @map("policy_version") @db.VarChar(80)
+  reason           String?              @db.VarChar(500)
+  factors          Json?
+  expiresAt        DateTime?            @map("expires_at") @db.Timestamptz(3)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order            Order                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  driver           Driver?              @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  actorUser        User?                @relation("DispatchDecisionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  assignment       Assignment?          @relation("DecisionAssignment")
+
+  @@index([orderId, createdAt(sort: Desc)])
+  @@index([driverId, createdAt(sort: Desc)])
+  @@index([organizationId, type, createdAt(sort: Desc)])
+  @@map("dispatch_decisions")
+}
+
+model AuditLog {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  actorUserId    String?      @map("actor_user_id") @db.Uuid
+  action         String       @db.VarChar(120)
+  entityType     String       @map("entity_type") @db.VarChar(80)
+  entityId       String       @map("entity_id") @db.VarChar(128)
+  requestId      String?      @map("request_id") @db.VarChar(128)
+  details        Json?
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorUser      User?        @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}

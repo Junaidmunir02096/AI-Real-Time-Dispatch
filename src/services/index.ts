@@ -1,12 +1,27 @@
-import { environment } from '../config/environment'
+import { environment } from './config/environment'
 import type { AppServices } from './contracts'
 import { mockServices } from './mock/mock-services'
+import { createRestServices } from './rest/create-rest-services'
+import { RestApiClient } from './api-client'
 
-// The app intentionally remains mock-backed until a real ApiClient is supplied by backend integration.
-export const appServices: AppServices = mockServices
-export const activeDataSource = 'mock'
-export const apiConfiguration = environment
+// Choose data source: 'rest' when VITE_DATA_SOURCE=rest, otherwise 'mock'
+const dataSource = environment.dataSource
+
+let appServices: AppServices
+let activeDataSource: string
+let apiClient: RestApiClient | undefined
+
+if (dataSource === 'rest') {
+  apiClient = new RestApiClient()
+  appServices = createRestServices(apiClient) as unknown as AppServices
+  activeDataSource = 'rest'
+} else {
+  appServices = mockServices
+  activeDataSource = 'mock'
+}
+
+export { appServices, activeDataSource }
 
 export type { AppServices } from './contracts'
-export { createRestServices } from './rest/create-rest-services'
+export { createRestServices }
 export type { ApiClient, ApiEnvelope, ApiRequest, ApiResponse } from './api-contract'

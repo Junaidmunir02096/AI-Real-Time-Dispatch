@@ -1,0 +1,210 @@
+import 'dotenv/config'
+import { z } from 'zod'
+import { prisma, disconnectDatabase } from '../src/database/prisma.js'
+import { AssignmentStatus, DeliveryEventType, DispatchDecisionType, DriverStatus, OrderPriority, OrderStatus, UserRole } from '../src/generated/prisma/enums.js'
+import { hashPassword } from '../src/security/password.js'
+
+const ids = {
+  organization: '10000000-0000-4000-8000-000000000001',
+  dispatcher: '20000000-0000-4000-8000-000000000001',
+  operationsUser: '20000000-0000-4000-8000-000000000002',
+  admin: '20000000-0000-4000-8000-000000000003',
+  driverA: '30000000-0000-4000-8000-000000000001',
+  driverB: '30000000-0000-4000-8000-000000000002',
+  driverC: '30000000-0000-4000-8000-000000000003',
+  orderActive: '40000000-0000-4000-8000-000000000001',
+  orderPending: '40000000-0000-4000-8000-000000000002',
+  orderAssigned: '40000000-0000-4000-8000-000000000003',
+  decisionActive: '50000000-0000-4000-8000-000000000001',
+  decisionPending: '50000000-0000-4000-8000-000000000002',
+  assignmentActive: '60000000-0000-4000-8000-000000000001',
+  eventCreated: '70000000-0000-4000-8000-000000000001',
+  eventAssigned: '70000000-0000-4000-8000-000000000002',
+  eventTransit: '70000000-0000-4000-8000-000000000003',
+  auditSeed: '80000000-0000-4000-8000-000000000001',
+} as const
+
+const adminSeedSchema = z.object({
+  email: z.string().trim().email().max(320).transform((email) => email.toLowerCase()),
+  displayName: z.string().trim().min(2).max(160),
+  password: z.string().min(12).max(128),
+})
+
+async function seed() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Development seed data must not run in production.')
+  }
+
+  await prisma.organization.upsert({
+    where: { slug: 'dispatchiq-demo' },
+    update: {
+      name: 'DispatchIQ Demo Logistics',
+      baseCity: 'Demo City',
+      supportEmail: 'operations@dispatchiq.test',
+    },
+    create: {
+      id: ids.organization,
+      slug: 'dispatchiq-demo',
+      name: 'DispatchIQ Demo Logistics',
+      baseCity: 'Demo City',
+      supportEmail: 'operations@dispatchiq.test',
+    },
+  })
+
+  await prisma.user.upsert({
+    where: { organizationId_email: { organizationId: ids.organization, email: 'dispatcher@dispatchiq.test' } },
+    update: { displayName: 'Demo Dispatcher', role: UserRole.DISPATCHER, isActive: true },
+    create: { id: ids.dispatcher, organizationId: ids.organization, email: 'dispatcher@dispatchiq.test', displayName: 'Demo Dispatcher', role: UserRole.DISPATCHER },
+  })
+
+  await prisma.user.upsert({
+    where: { organizationId_email: { organizationId: ids.organization, email: 'manager@dispatchiq.test' } },
+    update: { displayName: 'Demo Operations User', role: UserRole.DISPATCHER, isActive: true },
+    create: { id: ids.operationsUser, organizationId: ids.organization, email: 'manager@dispatchiq.test', displayName: 'Demo Operations User', role: UserRole.DISPATCHER },
+  })
+
+  const configuredAdminPassword = process.env.SEED_ADMIN_PASSWORD?.trim()
+  if (configuredAdminPassword) {
+    const admin = adminSeedSchema.parse({
+      email: process.env.SEED_ADMIN_EMAIL,
+      displayName: process.env.SEED_ADMIN_NAME,
+      password: configuredAdminPassword,
+    })
+    const passwordHash = await hashPassword(admin.password)
+
+    await prisma.user.upsert({
+      where: { email: admin.email },
+      update: { displayName: admin.displayName, role: UserRole.ADMIN, isActive: true, passwordHash },
+      create: {
+        id: ids.admin,
+        organizationId: ids.organization,
+        email: admin.email,
+        displayName: admin.displayName,
+        role: UserRole.ADMIN,
+        passwordHash,
+      },
+    })
+  } else {
+    console.log('Development admin seed skipped: set SEED_ADMIN_PASSWORD in the ignored backend/.env file.')
+  }
+
+  const drivers = [
+    { id: ids.driverA, referenceCode: 'DRV-1001', name: 'Demo Driver A', status: DriverStatus.AVAILABLE, vehicleLabel: 'DEMO-101', vehicleType: 'Demo Sedan', capacity: 3, rating: 4.9 },
+    { id: ids.driverB, referenceCode: 'DRV-1002', name: 'Demo Driver B', status: DriverStatus.ON_TRIP, vehicleLabel: 'DEMO-102', vehicleType: 'Demo Hatchback', capacity: 2, rating: 4.8 },
+    { id: ids.driverC, referenceCode: 'DRV-1003', name: 'Demo Driver C', status: DriverStatus.OFFLINE, vehicleLabel: 'DEMO-103', vehicleType: 'Demo Van', capacity: 4, rating: 4.7 },
+  ] as const
+
+  for (const driver of drivers) {
+    await prisma.driver.upsert({
+      where: { organizationId_referenceCode: { organizationId: ids.organization, referenceCode: driver.referenceCode } },
+      update: { name: driver.name, status: driver.status, vehicleLabel: driver.vehicleLabel, vehicleType: driver.vehicleType, capacity: driver.capacity, rating: driver.rating },
+      create: { ...driver, organizationId: ids.organization },
+    })
+  }
+
+  const orders = [
+    { id: ids.orderActive, referenceCode: 'DQ-3479', customerName: 'Demo Customer A', pickupLabel: 'Demo Hub Alpha', dropoffLabel: 'Demo Zone Beta', priority: OrderPriority.NORMAL, status: OrderStatus.IN_TRANSIT, requestedAt: new Date('2026-10-28T09:12:00.000Z'), promisedDeliveryAt: new Date('2026-10-28T10:00:00.000Z'), estimatedDeliveryMinutes: 12 },
+    { id: ids.orderPending, referenceCode: 'DQ-3482', customerName: 'Demo Customer B', pickupLabel: 'Demo Hub Alpha', dropoffLabel: 'Demo Zone Gamma', priority: OrderPriority.HIGH, status: OrderStatus.UNASSIGNED, requestedAt: new Date('2026-10-28T09:44:00.000Z'), promisedDeliveryAt: new Date('2026-10-28T10:20:00.000Z'), estimatedDeliveryMinutes: 18 },
+    { id: ids.orderAssigned, referenceCode: 'DQ-3510', customerName: 'Demo Customer C', pickupLabel: 'Demo Hub Delta', dropoffLabel: 'Demo Zone Beta', priority: OrderPriority.URGENT, status: OrderStatus.ASSIGNED, requestedAt: new Date('2026-10-28T09:40:00.000Z'), promisedDeliveryAt: new Date('2026-10-28T10:10:00.000Z'), estimatedDeliveryMinutes: 22 },
+  ] as const
+
+  for (const order of orders) {
+    await prisma.order.upsert({
+      where: { organizationId_referenceCode: { organizationId: ids.organization, referenceCode: order.referenceCode } },
+      update: { customerName: order.customerName, pickupLabel: order.pickupLabel, dropoffLabel: order.dropoffLabel, priority: order.priority, status: order.status, requestedAt: order.requestedAt, promisedDeliveryAt: order.promisedDeliveryAt, estimatedDeliveryMinutes: order.estimatedDeliveryMinutes },
+      create: { ...order, organizationId: ids.organization },
+    })
+  }
+
+  await prisma.dispatchDecision.upsert({
+    where: { id: ids.decisionActive },
+    update: {},
+    create: {
+      id: ids.decisionActive,
+      organizationId: ids.organization,
+      orderId: ids.orderActive,
+      driverId: ids.driverB,
+      actorUserId: ids.dispatcher,
+      type: DispatchDecisionType.APPROVAL,
+      score: 91,
+      pickupEtaMinutes: 8,
+      policyVersion: 'demo-heuristic-v1',
+      reason: 'Approved fictional development assignment.',
+      factors: [{ code: 'capacity', detail: 'Capacity was available in the fictional development scenario.' }],
+    },
+  })
+
+  await prisma.dispatchDecision.upsert({
+    where: { id: ids.decisionPending },
+    update: {},
+    create: {
+      id: ids.decisionPending,
+      organizationId: ids.organization,
+      orderId: ids.orderPending,
+      driverId: ids.driverA,
+      type: DispatchDecisionType.RECOMMENDATION,
+      score: 96,
+      pickupEtaMinutes: 7,
+      policyVersion: 'demo-heuristic-v1',
+      reason: 'Fictional deterministic recommendation for development only.',
+      factors: [{ code: 'capacity', detail: 'No active assignments in the fictional development scenario.' }],
+      expiresAt: new Date('2026-10-28T10:00:00.000Z'),
+    },
+  })
+
+  await prisma.assignment.upsert({
+    where: { id: ids.assignmentActive },
+    update: { status: AssignmentStatus.ACTIVE },
+    create: {
+      id: ids.assignmentActive,
+      organizationId: ids.organization,
+      orderId: ids.orderActive,
+      driverId: ids.driverB,
+      dispatchDecisionId: ids.decisionActive,
+      status: AssignmentStatus.ACTIVE,
+      pickupEtaMinutes: 8,
+      approvedByUserId: ids.dispatcher,
+      approvedAt: new Date('2026-10-28T09:15:00.000Z'),
+      startedAt: new Date('2026-10-28T09:20:00.000Z'),
+    },
+  })
+
+  const events = [
+    { id: ids.eventCreated, type: DeliveryEventType.ORDER_CREATED, fromStatus: null, toStatus: OrderStatus.UNASSIGNED, occurredAt: new Date('2026-10-28T09:12:00.000Z') },
+    { id: ids.eventAssigned, type: DeliveryEventType.DRIVER_ASSIGNED, fromStatus: OrderStatus.UNASSIGNED, toStatus: OrderStatus.ASSIGNED, occurredAt: new Date('2026-10-28T09:15:00.000Z') },
+    { id: ids.eventTransit, type: DeliveryEventType.IN_TRANSIT, fromStatus: OrderStatus.ASSIGNED, toStatus: OrderStatus.IN_TRANSIT, occurredAt: new Date('2026-10-28T09:20:00.000Z') },
+  ] as const
+
+  for (const event of events) {
+    await prisma.deliveryEvent.upsert({
+      where: { id: event.id },
+      update: {},
+      create: { ...event, organizationId: ids.organization, orderId: ids.orderActive, assignmentId: ids.assignmentActive, actorUserId: ids.dispatcher },
+    })
+  }
+
+  await prisma.auditLog.upsert({
+    where: { id: ids.auditSeed },
+    update: {},
+    create: {
+      id: ids.auditSeed,
+      organizationId: ids.organization,
+      actorUserId: ids.dispatcher,
+      action: 'development.seed.created',
+      entityType: 'organization',
+      entityId: ids.organization,
+      details: { source: 'fictional-development-seed' },
+    },
+  })
+}
+
+seed()
+  .then(async () => {
+    console.log('DispatchIQ fictional development data seeded successfully.')
+    await disconnectDatabase()
+  })
+  .catch(async (error: unknown) => {
+    console.error('DispatchIQ development seed failed.', error)
+    await disconnectDatabase()
+    process.exit(1)
+  })

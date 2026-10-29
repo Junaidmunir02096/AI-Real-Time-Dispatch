@@ -6,3 +6,6 @@ export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().positive().max(100).default(20),
 })
+
+export const sortOrderSchema = z.enum(['asc', 'desc']).default('asc')
+export const uuidParamsSchema = z.object({ id: z.string().uuid() })

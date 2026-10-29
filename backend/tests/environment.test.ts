@@ -3,7 +3,7 @@ import test from 'node:test'
 import { parseEnvironment } from '../src/config/env.js'
 
 test('environment parser applies safe development defaults', () => {
-  const parsed = parseEnvironment({})
+  const parsed = parseEnvironment({ DATABASE_URL: 'postgresql://user:password@localhost:5433/database' })
 
   assert.equal(parsed.NODE_ENV, 'development')
   assert.equal(parsed.PORT, 3000)
@@ -12,7 +12,12 @@ test('environment parser applies safe development defaults', () => {
 
 test('environment parser rejects invalid ports and CORS origins', () => {
   assert.throws(
-    () => parseEnvironment({ PORT: '70000', CORS_ORIGINS: 'javascript:alert(1)' }),
+    () => parseEnvironment({ PORT: '70000', CORS_ORIGINS: 'javascript:alert(1)', DATABASE_URL: 'not-a-postgres-url' }),
     /Invalid backend environment configuration/,
   )
+})
+
+test('environment parser requires a PostgreSQL connection URL', () => {
+  assert.throws(() => parseEnvironment({}), /DATABASE_URL/)
+  assert.throws(() => parseEnvironment({ DATABASE_URL: 'https://example.test/database' }), /DATABASE_URL/)
 })

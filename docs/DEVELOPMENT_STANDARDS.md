@@ -71,6 +71,7 @@ These standards apply with the root [`AGENTS.md`](../AGENTS.md). Domain-specific
 - Deny by default for protected actions; authenticate identity and authorize each resource/action server-side.
 - Hash passwords with a maintained adaptive password hashing algorithm; never encrypt or log raw passwords.
 - Prefer secure, HttpOnly, SameSite cookies for browser sessions when architecture supports them; assess CSRF based on credential transport.
+- DispatchIQ dashboard sessions use opaque HttpOnly cookies backed by PostgreSQL. Never expose raw session tokens, password hashes, seed passwords, or CSRF tokens in logs or browser storage.
 - Apply rate limits to authentication, location ingestion, recommendations, and expensive endpoints.
 - Keep secrets outside source control and client bundles. Only `VITE_*` values intended for public browser exposure belong in Vite configuration.
 - Minimize driver location collection, limit precision/retention by purpose, audit access, and sanitize research datasets.
@@ -90,8 +91,9 @@ These standards apply with the root [`AGENTS.md`](../AGENTS.md). Domain-specific
 
 - Match tests to risk: unit tests for pure policy, integration tests for persistence/contracts, E2E for critical workflows, concurrency tests for assignment, and accessibility tests for interaction-heavy UI.
 - Tests must be deterministic; control clocks, random seeds, external I/O, and fixtures.
-- Current baseline commands are `npm run lint` and `npm run build`. There is currently no automated test command.
-- Do not add a test framework incidentally; propose a focused testing setup as an approved task.
+- Frontend baseline commands are `npm run lint` and `npm run build`; no frontend component/E2E test runner is configured.
+- Backend baseline commands run from `backend/`: `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. Database-backed tests require the configured PostgreSQL instance and applied/seeded migrations.
+- Do not add another test framework incidentally; propose a focused testing setup as an approved task.
 - Report exact commands under passed, failed, and not-run headings.
 
 ## Git and delivery
