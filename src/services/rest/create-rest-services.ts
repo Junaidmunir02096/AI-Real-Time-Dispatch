@@ -1,6 +1,6 @@
 import { apiEndpoints, type ApiClient, type ApiRequest } from '../api-contract'
 import type { AppServices, AssignmentApprovalInput, CreateDriverInput, CreateOrderInput, UpdateDriverInput, UpdateOrderInput } from '../contracts'
-import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, CompanySettings, DashboardOverview, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, NotificationSettings, NotificationType, OperationalIncident, OperationsOrder, RoutePlanRecommendation, WorkspaceSettings } from '../../types/dispatch'
+import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationPolicy, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardOverview, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RoutePlanRecommendation, WorkspaceSettings } from '../../types/dispatch'
 
 const requestData = async <T>(client: ApiClient, request: ApiRequest) => (await client.request<T>(request)).body.data
 
@@ -10,6 +10,21 @@ export function createRestServices(client: ApiClient): AppServices {
   return {
     analytics: {
       getReport: (range: AnalyticsRange) => requestData<AnalyticsReport>(client, { method: 'GET', path: apiEndpoints.analytics(range) }),
+    },
+    copilot: {
+      query: (question: string) => requestData<CopilotAnswer>(client, { method: 'POST', path: apiEndpoints.copilotQuery, body: { question } }),
+    },
+    automations: {
+      getCenter: () => requestData<AutomationCenter>(client, { method: 'GET', path: apiEndpoints.automations }),
+      updatePolicy: (workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number) => requestData<AutomationPolicy>(client, { method: 'PATCH', path: apiEndpoints.automationPolicy(workflow), body: { mode, maxRetries, maxPickupEtaMinutes, maxActiveOrders, locationFreshnessSeconds } }),
+      pause: (workflow: AutomationWorkflow) => requestData<AutomationPolicy>(client, { method: 'POST', path: apiEndpoints.automationPause(workflow) }),
+      resume: (workflow: AutomationWorkflow) => requestData<AutomationPolicy>(client, { method: 'POST', path: apiEndpoints.automationResume(workflow) }),
+      emergencyStop: () => requestData<{ pausedPolicies: number }>(client, { method: 'POST', path: apiEndpoints.automationEmergencyStop }),
+    },
+    delayRisks: {
+      list: () => requestData<readonly DelayRiskPrediction[]>(client, { method: 'GET', path: apiEndpoints.delayRisks }),
+      scan: () => requestData<readonly DelayRiskPrediction[]>(client, { method: 'POST', path: apiEndpoints.delayRiskScan }),
+      acknowledge: (predictionId: string) => requestData<readonly DelayRiskPrediction[]>(client, { method: 'POST', path: apiEndpoints.delayRiskAcknowledge(predictionId) }),
     },
     assignments: {
       approve: (input: AssignmentApprovalInput) => requestData<Assignment>(client, { method: 'POST', path: apiEndpoints.assignments, body: input }),
@@ -28,11 +43,21 @@ export function createRestServices(client: ApiClient): AppServices {
       scan: () => requestData<readonly OperationalIncident[]>(client, { method: 'POST', path: apiEndpoints.incidentScan }),
       decide: (incidentId: string, recommendationId: string, decision: 'approve' | 'reject') => requestData<OperationalIncident>(client, { method: 'POST', path: apiEndpoints.incidentDecision(incidentId, recommendationId), body: { decision } }),
     },
+    imports: {
+      preview: (fileName: string, csv: string) => requestData<ImportPreview>(client, { method: 'POST', path: apiEndpoints.importPreview, body: { fileName, csv } }),
+      confirm: (jobId: string, csv: string, csvSha256: string, duplicatePolicy: 'skip' | 'abort') => requestData<{ jobId: string; importedRows: number; skippedRows: number; rejectedRows: number; totalRows: number }>(client, { method: 'POST', path: apiEndpoints.importConfirm(jobId), body: { csv, csvSha256, duplicatePolicy } }),
+      history: () => requestData<readonly ImportHistoryItem[]>(client, { method: 'GET', path: apiEndpoints.importHistory }),
+      template: () => requestData<string>(client, { method: 'GET', path: apiEndpoints.importTemplate }),
+    },
     notifications: {
       list: (type?: NotificationType) => requestData<{ notifications: readonly AppNotification[]; unreadCount: number }>(client, { method: 'GET', path: `${apiEndpoints.notifications}${type ? `?type=${encodeURIComponent(type)}` : ''}` }),
       markRead: (notificationId: string) => requestData<{ notifications: readonly AppNotification[]; unreadCount: number }>(client, { method: 'POST', path: apiEndpoints.notificationRead(notificationId) }),
       getPreferences: () => requestData<readonly { type: NotificationType; enabled: boolean }[]>(client, { method: 'GET', path: apiEndpoints.notificationPreferences }),
       savePreference: (type: NotificationType, enabled: boolean) => requestData<readonly { type: NotificationType; enabled: boolean }[]>(client, { method: 'PATCH', path: apiEndpoints.notificationPreferences, body: { type, enabled } }),
+    },
+    reports: {
+      getOperational: () => requestData<OperationalReport>(client, { method: 'GET', path: apiEndpoints.operationalReport }),
+      exportOperational: () => requestData<string>(client, { method: 'GET', path: apiEndpoints.operationalReportExport }),
     },
     orders: {
       cancel: (orderId: string) => requestData<OperationsOrder>(client, { method: 'POST', path: apiEndpoints.orderCancellation(orderId) }),

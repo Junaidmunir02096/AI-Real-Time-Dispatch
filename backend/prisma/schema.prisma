@@ -144,6 +144,45 @@ enum NotificationType {
   @@map("notification_type")
 }
 
+enum OrderImportStatus {
+  PREVIEWED @map("previewed")
+  COMPLETED @map("completed")
+  REJECTED  @map("rejected")
+
+  @@map("order_import_status")
+}
+
+enum AutomationMode {
+  DISABLED   @map("disabled")
+  RECOMMEND  @map("recommend")
+  AUTO       @map("auto")
+
+  @@map("automation_mode")
+}
+
+enum AutomationWorkflowKey {
+  NEW_ORDER_DISPATCH_RECOMMENDATION @map("new_order_dispatch_recommendation")
+  SAFE_AUTOMATIC_ORDER_ASSIGNMENT   @map("safe_automatic_order_assignment")
+  DELAY_RISK_MONITORING              @map("delay_risk_monitoring")
+  OFFLINE_DRIVER_DETECTION           @map("offline_driver_detection")
+  RECOVERY_RECOMMENDATION            @map("recovery_recommendation")
+  DAILY_OPERATIONAL_SUMMARY          @map("daily_operational_summary")
+
+  @@map("automation_workflow_key")
+}
+
+enum AutomationRunStatus {
+  QUEUED     @map("queued")
+  RUNNING    @map("running")
+  SUCCEEDED  @map("succeeded")
+  FAILED     @map("failed")
+  DEAD_LETTER @map("dead_letter")
+  SKIPPED    @map("skipped")
+  PAUSED     @map("paused")
+
+  @@map("automation_run_status")
+}
+
 model Organization {
   id                      String                   @id @default(uuid()) @db.Uuid
   slug                    String                   @unique @db.VarChar(80)
@@ -169,6 +208,11 @@ model Organization {
   recoveryRecommendations RecoveryRecommendation[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+  orderImportJobs         OrderImportJob[]
+  automationPolicies      AutomationPolicy[]
+  automationRuns          AutomationRun[]
+  delayRiskPredictions    DelayRiskPrediction[]
+  copilotUsage        CopilotUsage[]
 
   @@map("organizations")
 }
@@ -197,7 +241,11 @@ model User {
   recoveryDecisions   RecoveryRecommendation[] @relation("RecoveryDecisionActor")
   notifications       Notification[]
   notificationPreferences NotificationPreference[]
+  orderImportJobs     OrderImportJob[]
+  updatedAutomationPolicies AutomationPolicy[] @relation("AutomationPolicyUpdater")
+  acknowledgedDelayRisks  DelayRiskPrediction[] @relation("DelayRiskAcknowledgedBy")
   sessions            Session[]
+  copilotUsage        CopilotUsage[]
 
   @@unique([organizationId, email])
   @@index([organizationId, role])
@@ -255,6 +303,53 @@ model NotificationPreference {
   @@unique([userId, type])
   @@index([organizationId, userId])
   @@map("notification_preferences")
+}
+
+model AutomationPolicy {
+  id             String                @id @default(uuid()) @db.Uuid
+  organizationId String                @map("organization_id") @db.Uuid
+  workflow       AutomationWorkflowKey
+  mode           AutomationMode        @default(DISABLED)
+  isPaused       Boolean               @default(false) @map("is_paused")
+  maxRetries     Int                   @default(3) @map("max_retries")
+  maxPickupEtaMinutes Int               @default(45) @map("max_pickup_eta_minutes")
+  maxActiveOrders Int                   @default(3) @map("max_active_orders")
+  locationFreshnessSeconds Int           @default(300) @map("location_freshness_seconds")
+  updatedByUserId String?              @map("updated_by_user_id") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  updatedByUser  User?                 @relation("AutomationPolicyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  runs           AutomationRun[]
+
+  @@unique([organizationId, workflow])
+  @@index([organizationId, mode, isPaused])
+  @@map("automation_policies")
+}
+
+model AutomationRun {
+  id             String                @id @default(uuid()) @db.Uuid
+  organizationId String                @map("organization_id") @db.Uuid
+  policyId       String                @map("policy_id") @db.Uuid
+  workflow       AutomationWorkflowKey
+  eventKey       String                @map("event_key") @db.VarChar(240)
+  mode           AutomationMode
+  status         AutomationRunStatus   @default(QUEUED)
+  attempt        Int                   @default(0)
+  maxRetries     Int                   @default(3) @map("max_retries")
+  triggerReason  String                @map("trigger_reason") @db.VarChar(1000)
+  result         Json?
+  errorMessage   String?               @map("error_message") @db.VarChar(1000)
+  startedAt      DateTime?             @map("started_at") @db.Timestamptz(3)
+  completedAt    DateTime?             @map("completed_at") @db.Timestamptz(3)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  policy         AutomationPolicy      @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, workflow, eventKey])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, workflow, status, createdAt(sort: Desc)])
+  @@map("automation_runs")
 }
 
 model Driver {
@@ -330,6 +425,8 @@ model Order {
   id                       String                @id @default(uuid()) @db.Uuid
   organizationId           String                @map("organization_id") @db.Uuid
   referenceCode            String                @map("reference_code") @db.VarChar(40)
+  externalReference        String?               @map("external_reference") @db.VarChar(80)
+  importJobId              String?               @map("import_job_id") @db.Uuid
   customerName             String                @map("customer_name") @db.VarChar(160)
   pickupLabel              String                @map("pickup_label") @db.VarChar(240)
   pickupLatitude           Decimal?              @map("pickup_latitude") @db.Decimal(9, 6)
@@ -349,6 +446,7 @@ model Order {
   createdAt                DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   organization             Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  importJob                OrderImportJob?        @relation(fields: [importJobId], references: [id], onDelete: SetNull)
   assignments              Assignment[]
   deliveryEvents           DeliveryEvent[]
   dispatchDecisions        DispatchDecision[]
@@ -357,11 +455,88 @@ model Order {
   routeStops               RouteStop[]
   trackingToken            TrackingToken?
   incidents                OperationalIncident[]
+  delayRiskPrediction      DelayRiskPrediction?
 
   @@unique([organizationId, referenceCode])
+  @@unique([organizationId, externalReference])
   @@index([organizationId, status, requestedAt(sort: Desc)])
   @@index([organizationId, priority, requestedAt(sort: Desc)])
+  @@index([importJobId])
   @@map("orders")
+}
+
+model DelayRiskPrediction {
+  id                    String       @id @default(uuid()) @db.Uuid
+  organizationId        String       @map("organization_id") @db.Uuid
+  orderId               String       @unique @map("order_id") @db.Uuid
+  riskLevel             String       @map("risk_level") @db.VarChar(24)
+  method                String       @db.VarChar(64)
+  modelVersion          String       @map("model_version") @db.VarChar(64)
+  predictionAt          DateTime     @map("prediction_at") @db.Timestamptz(3)
+  deadlineAt            DateTime?    @map("deadline_at") @db.Timestamptz(3)
+  forecastDeliveryAt    DateTime?    @map("forecast_delivery_at") @db.Timestamptz(3)
+  explanation           String       @db.VarChar(1000)
+  suggestedAction       String       @map("suggested_action") @db.VarChar(500)
+  acknowledgedAt        DateTime?    @map("acknowledged_at") @db.Timestamptz(3)
+  acknowledgedByUserId  String?      @map("acknowledged_by_user_id") @db.Uuid
+  lastAlertedAt         DateTime?    @map("last_alerted_at") @db.Timestamptz(3)
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order                 Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  acknowledgedByUser    User?        @relation("DelayRiskAcknowledgedBy", fields: [acknowledgedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, riskLevel, predictionAt(sort: Desc)])
+  @@index([organizationId, acknowledgedAt])
+  @@map("delay_risk_predictions")
+}
+
+model CopilotUsage {
+  id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  intent          String       @db.VarChar(60)
+  model           String       @db.VarChar(120)
+  inputTokens     Int          @map("input_tokens")
+  outputTokens    Int          @map("output_tokens")
+  estimatedCostUsd Float        @map("estimated_cost_usd")
+  latencyMs       Int           @map("latency_ms")
+  status          String        @db.VarChar(24)
+  questionHash    String        @map("question_hash") @db.Char(64)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("copilot_usage")
+}
+
+model OrderImportJob {
+  id              String            @id @default(uuid()) @db.Uuid
+  organizationId  String            @map("organization_id") @db.Uuid
+  createdByUserId String            @map("created_by_user_id") @db.Uuid
+  fileName        String            @map("file_name") @db.VarChar(255)
+  fileSha256      String            @map("file_sha256") @db.Char(64)
+  status          OrderImportStatus @default(PREVIEWED)
+  duplicatePolicy String?           @map("duplicate_policy") @db.VarChar(20)
+  totalRows       Int               @default(0) @map("total_rows")
+  validRows       Int               @default(0) @map("valid_rows")
+  invalidRows     Int               @default(0) @map("invalid_rows")
+  duplicateRows   Int               @default(0) @map("duplicate_rows")
+  importedRows    Int               @default(0) @map("imported_rows")
+  skippedRows     Int               @default(0) @map("skipped_rows")
+  rejectedRows    Int               @default(0) @map("rejected_rows")
+  completedAt     DateTime?         @map("completed_at") @db.Timestamptz(3)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdByUser   User              @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  orders          Order[]
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, fileSha256])
+  @@map("order_import_jobs")
 }
 
 model TrackingToken {

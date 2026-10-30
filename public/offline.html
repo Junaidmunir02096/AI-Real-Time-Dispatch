@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#346df1" />
+    <title>DispatchIQ — Offline</title>
+    <style>
+      :root { color-scheme: light; font-family: Inter, Arial, sans-serif; background: #f5f7fb; color: #16213a; }
+      body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 1rem; box-sizing: border-box; }
+      main { width: min(100%, 28rem); border: 1px solid #e6eaf1; border-radius: .875rem; background: white; padding: 1.5rem; box-sizing: border-box; }
+      .mark { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: .75rem; background: #eaf1ff; color: #346df1; font-weight: 800; }
+      h1 { margin: 1rem 0 .5rem; font-size: 1.4rem; }
+      p { margin: 0; color: #596579; line-height: 1.6; }
+      .warning { margin-top: 1rem; padding: .75rem; border-radius: .625rem; background: #fff1dc; color: #7a551c; font-size: .875rem; }
+      button { width: 100%; min-height: 2.75rem; margin-top: 1.25rem; border: 0; border-radius: .625rem; background: #346df1; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+      button:focus-visible { outline: 2px solid #346df1; outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark" aria-hidden="true">DQ</div>
+      <h1>You’re offline</h1>
+      <p>DispatchIQ cannot safely load authenticated operational records without a connection.</p>
+      <div class="warning" role="status">Delivery actions, duty changes, GPS uploads, and sign-out require online server confirmation. No actions are queued.</div>
+      <button type="button" onclick="window.location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

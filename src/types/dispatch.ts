@@ -1,4 +1,24 @@
 export type DriverStatus = 'available' | 'on_trip' | 'offline'
+export interface CopilotReference {
+  type: 'order' | 'incident'
+  id: string
+  label: string
+  path: string
+}
+
+export interface CopilotAnswer {
+  answer: string
+  intent: string
+  generatedAt: string
+  method: 'llm-grounded-read-only-v1' | 'simulated-read-only-demo'
+  references: readonly CopilotReference[]
+  usage: {
+    inputTokens: number
+    outputTokens: number
+    estimatedCostUsd: number
+    latencyMs: number
+  }
+}
 export type OrderPriority = 'normal' | 'high' | 'urgent'
 export type OrderStatus = 'unassigned' | 'assigned' | 'in_transit' | 'delivered' | 'failed' | 'cancelled'
 export type AssignmentStatus = 'recommended' | 'approved' | 'rejected'
@@ -155,6 +175,109 @@ export interface AppNotification {
   resourceId: string | null
   readAt: string | null
   createdAt: string
+}
+
+export interface ImportPreview {
+  jobId: string
+  fileSha256: string
+  totalRows: number
+  validRows: number
+  invalidRows: number
+  duplicateRows: number
+  errors: readonly { line: number; errors: readonly string[] }[]
+  preview: readonly Record<string, string | number | null>[]
+}
+
+export interface ImportHistoryItem {
+  id: string
+  fileName: string
+  status: string
+  duplicatePolicy: string | null
+  totalRows: number
+  importedRows: number
+  skippedRows: number
+  rejectedRows: number
+  createdAt: string
+  completedAt: string | null
+}
+
+export interface OperationalReport {
+  window: { from: string | null; to: string | null }
+  summary: {
+    totalOrders: number
+    completedDeliveries: number
+    failedDeliveries: number
+    averageDeliveryDurationMinutes: number | null
+    onTimeDeliveryPercentage: number | null
+    exceptionCount: number
+  }
+
+  driverPerformance: readonly {
+    driverId: string
+    name: string
+    referenceCode: string
+    assigned: number
+    completed: number
+    failed: number
+    averageDeliveryDurationMinutes: number | null
+  }[]
+}
+
+export type AutomationMode = 'disabled' | 'recommend' | 'auto'
+export type AutomationRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'dead_letter' | 'skipped' | 'paused'
+export type AutomationWorkflow = 'new_order_dispatch_recommendation' | 'safe_automatic_order_assignment' | 'delay_risk_monitoring' | 'offline_driver_detection' | 'recovery_recommendation' | 'daily_operational_summary'
+
+export interface AutomationPolicy {
+  id: string
+  workflow: AutomationWorkflow
+  label: string
+  mode: AutomationMode
+  isPaused: boolean
+  maxRetries: number
+  maxPickupEtaMinutes: number
+  maxActiveOrders: number
+  locationFreshnessSeconds: number
+  updatedAt: string
+}
+
+export interface AutomationRun {
+  id: string
+  workflow: AutomationWorkflow
+  label: string
+  eventKey: string
+  mode: AutomationMode
+  status: AutomationRunStatus
+  attempt: number
+  maxRetries: number
+  triggerReason: string
+  result: Record<string, unknown> | null
+  errorMessage: string | null
+  startedAt: string | null
+  completedAt: string | null
+  createdAt: string
+}
+
+export interface AutomationCenter {
+  policies: readonly AutomationPolicy[]
+  runs: readonly AutomationRun[]
+}
+
+export type DelayRiskLevel = 'low' | 'medium' | 'high' | 'unavailable'
+
+export interface DelayRiskPrediction {
+  id: string
+  orderId: string
+  referenceCode: string
+  orderStatus: OrderStatus
+  riskLevel: DelayRiskLevel
+  method: string
+  modelVersion: string
+  predictionAt: string
+  deadlineAt: string | null
+  forecastDeliveryAt: string | null
+  explanation: string
+  suggestedAction: string
+  acknowledgedAt: string | null
 }
 
 export interface DashboardDispatchRecommendation {

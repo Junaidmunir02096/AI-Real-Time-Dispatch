@@ -39,6 +39,14 @@ const environmentSchema = z.object({
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100).default(5),
   POD_STORAGE_DIR: z.string().trim().min(1).default('./storage/private'),
   POD_MAX_FILE_BYTES: z.coerce.number().int().min(1024).max(5 * 1024 * 1024).default(5 * 1024 * 1024),
+  COPILOT_PROVIDER_URL: z.string().url().optional(),
+  COPILOT_PROVIDER_API_KEY: z.string().trim().min(1).optional(),
+  COPILOT_MODEL: z.string().trim().min(1).max(120).default('dispatchiq-operations-copilot'),
+  COPILOT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(10_000),
+  COPILOT_DAILY_REQUEST_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
+  COPILOT_DAILY_COST_LIMIT_USD: z.coerce.number().positive().max(1000).default(1),
+  COPILOT_INPUT_COST_PER_MILLION_USD: z.coerce.number().nonnegative().max(1000).default(0),
+  COPILOT_OUTPUT_COST_PER_MILLION_USD: z.coerce.number().nonnegative().max(1000).default(0),
 }).superRefine((configuration, context) => {
   if (configuration.NODE_ENV !== 'production') return
 
@@ -56,6 +64,22 @@ const environmentSchema = z.object({
       code: 'custom',
       path: ['TRUST_PROXY'],
       message: 'TRUST_PROXY=true is required when using a cross-site session cookie behind a TLS-terminating proxy.',
+    })
+  }
+
+  if ((configuration.COPILOT_PROVIDER_URL && !configuration.COPILOT_PROVIDER_API_KEY) || (!configuration.COPILOT_PROVIDER_URL && configuration.COPILOT_PROVIDER_API_KEY)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['COPILOT_PROVIDER_URL'],
+      message: 'COPILOT_PROVIDER_URL and COPILOT_PROVIDER_API_KEY must be configured together.',
+    })
+  }
+
+  if (configuration.COPILOT_PROVIDER_URL && !configuration.COPILOT_PROVIDER_URL.startsWith('https://')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['COPILOT_PROVIDER_URL'],
+      message: 'Production COPILOT_PROVIDER_URL must use HTTPS.',
     })
   }
 })

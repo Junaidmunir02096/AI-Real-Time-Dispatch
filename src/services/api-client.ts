@@ -36,6 +36,7 @@ export class RestApiClient implements ApiClient {
       headers: {
         'Content-Type': 'application/json',
       },
+      ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
     }
 
     const path = request.path.startsWith('/') ? request.path : `/${request.path}`

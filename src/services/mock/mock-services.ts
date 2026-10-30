@@ -5,7 +5,7 @@ import { dashboardMetrics } from '../../data/mock-dispatch-data'
 import { fleetDrivers, fleetMapMarkers } from '../../data/mock-fleet-data'
 import { initialOperationsOrders } from '../../data/mock-orders-data'
 import { initialWorkspaceSettings } from '../../data/mock-settings-data'
-import type { AppNotification, Assignment, DispatchOrder, FleetDriver, NotificationType, OperationalIncident, OperationsOrder, RoutePlanRecommendation } from '../../types/dispatch'
+import type { AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationWorkflow, CopilotAnswer, DelayRiskPrediction, DispatchOrder, FleetDriver, ImportHistoryItem, ImportPreview, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RoutePlanRecommendation } from '../../types/dispatch'
 import type { AppServices, AssignmentApprovalInput, CreateDriverInput, CreateOrderInput, UpdateDriverInput, UpdateOrderInput } from '../contracts'
 import { ServiceError } from '../errors'
 
@@ -77,6 +77,59 @@ const requireDriver = (driverId: string) => {
 }
 
 export const mockServices: AppServices = {
+  copilot: {
+    async query(question: string): Promise<CopilotAnswer> {
+      return {
+        answer: `Simulated read-only answer for “${question}”: the demo data contains one active delivery risk and one open operational incident. Connect the backend Copilot provider to ask questions against authorized PostgreSQL data.`,
+        intent: 'summary',
+        generatedAt: new Date().toISOString(),
+        method: 'simulated-read-only-demo',
+        references: [{ type: 'order', id: 'DQ-3452', label: 'DQ-3452', path: '/orders?reference=DQ-3452' }, { type: 'incident', id: 'incident-simulated-stale-gps', label: 'GPS location is stale', path: '/incidents?incident=incident-simulated-stale-gps' }],
+        usage: { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0, latencyMs: 1 },
+      }
+    },
+  },
+  delayRisks: {
+    async list(): Promise<readonly DelayRiskPrediction[]> {
+      return [{
+        id: 'delay-risk-demo-1',
+        orderId: 'DQ-3452',
+        referenceCode: 'DQ-3452',
+        orderStatus: 'in_transit',
+        riskLevel: 'medium',
+        method: 'rule-based-deadline-v1',
+        modelVersion: 'rule-based-deadline-v1',
+        predictionAt: '2026-10-30T10:15:00Z',
+        deadlineAt: '2026-10-30T11:00:00Z',
+        forecastDeliveryAt: '2026-10-30T10:42:00Z',
+        explanation: 'Only 18 minutes of deadline buffer remain after the current delivery estimate.',
+        suggestedAction: 'Monitor the delivery closely and review the route or driver status.',
+        acknowledgedAt: null,
+      }]
+    },
+    async scan() { return this.list() },
+    async acknowledge(predictionId: string) {
+      const predictions = await this.list()
+      return predictions.map((prediction) => prediction.id === predictionId ? { ...prediction, acknowledgedAt: new Date().toISOString() } : prediction)
+    },
+  },
+  automations: {
+    async getCenter(): Promise<AutomationCenter> {
+      return {
+        policies: [
+          ...(['automation-dispatch', 'automation-assignment', 'automation-delay', 'automation-offline', 'automation-recovery', 'automation-summary'].map((id, index) => ({ id, workflow: ['new_order_dispatch_recommendation', 'safe_automatic_order_assignment', 'delay_risk_monitoring', 'offline_driver_detection', 'recovery_recommendation', 'daily_operational_summary'][index] as AutomationWorkflow, label: ['New-order dispatch recommendation', 'Safe automatic order assignment', 'Delay risk monitoring', 'Offline driver detection', 'Recovery recommendation', 'Daily operational summary'][index], mode: index === 1 || index === 5 ? 'disabled' as const : 'recommend' as const, isPaused: false, maxRetries: 3, maxPickupEtaMinutes: 45, maxActiveOrders: 3, locationFreshnessSeconds: 300, updatedAt: '2026-10-30T10:00:00Z' }))),
+        ],
+        runs: [{ id: 'run-demo-1', workflow: 'offline_driver_detection', label: 'Offline driver detection', eventKey: 'driver:demo-offline:2026-10-30', mode: 'recommend', status: 'succeeded', attempt: 1, maxRetries: 3, triggerReason: 'Driver heartbeat exceeded the configured freshness window.', result: { decision: 'recommendation_recorded', requiresApproval: true }, errorMessage: null, startedAt: '2026-10-30T09:59:58Z', completedAt: '2026-10-30T09:59:59Z', createdAt: '2026-10-30T09:59:58Z' }],
+      }
+    },
+    async updatePolicy(workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number) {
+      const center = await this.getCenter()
+      return center.policies.find((policy) => policy.workflow === workflow) ?? { id: `automation-${workflow}`, workflow, label: workflow, mode, isPaused: false, maxRetries, maxPickupEtaMinutes, maxActiveOrders, locationFreshnessSeconds, updatedAt: new Date().toISOString() }
+    },
+    async pause(workflow: AutomationWorkflow) { const center = await this.getCenter(); return center.policies.find((policy) => policy.workflow === workflow) ?? center.policies[0] },
+    async resume(workflow: AutomationWorkflow) { const center = await this.getCenter(); return center.policies.find((policy) => policy.workflow === workflow) ?? center.policies[0] },
+    async emergencyStop() { return { pausedPolicies: 6 } },
+  },
   dashboard: {
     async getOverview() {
       return { metrics: dashboardMetrics, fleetMarkers: dashboardFleetMarkers, dispatchRecommendation: dashboardDispatchRecommendation, recentDeliveries }
@@ -142,6 +195,19 @@ export const mockServices: AppServices = {
     async markRead(notificationId: string) { mockNotifications = mockNotifications.map((notification) => notification.id === notificationId ? { ...notification, readAt: new Date().toISOString() } : notification); return { notifications: mockNotifications, unreadCount: mockNotifications.filter((notification) => !notification.readAt).length } },
     async getPreferences() { return ['order_assigned', 'assignment_accepted', 'assignment_rejected', 'delivery_delay', 'driver_offline', 'delivery_completed', 'incident_escalated'].map((type) => ({ type: type as NotificationType, enabled: true })) },
     async savePreference(type: NotificationType, enabled: boolean) { return [{ type, enabled }] },
+  },
+  imports: {
+    async preview(_fileName: string, csv: string): Promise<ImportPreview> {
+      const rows = csv.trim().split(/\r?\n/).slice(1).filter(Boolean)
+      return { jobId: 'mock-import-job', fileSha256: 'mock-file-hash', totalRows: rows.length, validRows: rows.length, invalidRows: 0, duplicateRows: 0, errors: [], preview: rows.slice(0, 100).map((row) => ({ reference_code: row.split(',')[0] ?? '', customer_name: row.split(',')[2] ?? '' })) }
+    },
+    async confirm(_jobId: string, _csv: string, _csvSha256: string, _duplicatePolicy: 'skip' | 'abort') { return { jobId: 'mock-import-job', importedRows: 1, skippedRows: 0, rejectedRows: 0, totalRows: 1 } },
+    async history(): Promise<readonly ImportHistoryItem[]> { return [] },
+    async template() { return 'reference_code,external_reference,customer_name,pickup_label,dropoff_label,priority,estimated_delivery_minutes,promised_delivery_at\r\n' },
+  },
+  reports: {
+    async getOperational(): Promise<OperationalReport> { return { window: { from: null, to: null }, summary: { totalOrders: 0, completedDeliveries: 0, failedDeliveries: 0, averageDeliveryDurationMinutes: null, onTimeDeliveryPercentage: null, exceptionCount: 0 }, driverPerformance: [] } },
+    async exportOperational() { return 'reference_code,customer_name,status\r\n' },
   },
   tracking: {
     async getFleetSnapshot() {

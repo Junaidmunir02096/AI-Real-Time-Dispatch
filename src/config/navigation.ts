@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { AlertTriangle, BarChart3, LayoutDashboard, LocateFixed, PanelTop, Route, Settings, Sparkles, UsersRound } from 'lucide-react'
+import { AlertTriangle, BarChart3, Bot, FileUp, LayoutDashboard, LocateFixed, PanelTop, Route, Settings, ShieldAlert, Sparkles, UsersRound, WandSparkles } from 'lucide-react'
 
 export interface NavigationItem {
   label: string
@@ -17,5 +17,9 @@ export const navigationItems: readonly NavigationItem[] = [
   { label: 'Incident Center', path: '/incidents', icon: AlertTriangle, placement: 'main' },
   { label: 'Drivers', path: '/drivers', icon: UsersRound, placement: 'main' },
   { label: 'Analytics', path: '/analytics', icon: BarChart3, placement: 'main' },
+  { label: 'Imports & Reports', path: '/imports-reports', icon: FileUp, placement: 'main' },
+  { label: 'Automation Center', path: '/automations', icon: Bot, placement: 'main' },
+  { label: 'At-Risk Deliveries', path: '/delay-risks', icon: ShieldAlert, placement: 'main' },
+  { label: 'Operations Copilot', path: '/copilot', icon: WandSparkles, placement: 'main' },
   { label: 'Settings', path: '/settings', icon: Settings, placement: 'footer' },
 ]

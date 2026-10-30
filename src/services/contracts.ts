@@ -1,4 +1,4 @@
-import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, CompanySettings, DashboardOverview, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, NotificationSettings, NotificationType, OperationalIncident, OperationsOrder, OrderPriority, RoutePlanRecommendation, WorkspaceSettings } from '../types/dispatch'
+import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardOverview, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, OrderPriority, RoutePlanRecommendation, WorkspaceSettings } from '../types/dispatch'
 
 export interface CreateDriverInput {
   capacity: number
@@ -62,6 +62,36 @@ export interface NotificationService {
   savePreference(type: NotificationType, enabled: boolean): Promise<readonly { type: NotificationType; enabled: boolean }[]>
 }
 
+export interface ImportService {
+  preview(fileName: string, csv: string): Promise<ImportPreview>
+  confirm(jobId: string, csv: string, csvSha256: string, duplicatePolicy: 'skip' | 'abort'): Promise<{ jobId: string; importedRows: number; skippedRows: number; rejectedRows: number; totalRows: number }>
+  history(): Promise<readonly ImportHistoryItem[]>
+  template(): Promise<string>
+}
+
+export interface ReportService {
+  getOperational(): Promise<OperationalReport>
+  exportOperational(): Promise<string>
+}
+
+export interface AutomationService {
+  getCenter(): Promise<AutomationCenter>
+  updatePolicy(workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number): Promise<AutomationCenter['policies'][number]>
+  pause(workflow: AutomationWorkflow): Promise<AutomationCenter['policies'][number]>
+  resume(workflow: AutomationWorkflow): Promise<AutomationCenter['policies'][number]>
+  emergencyStop(): Promise<{ pausedPolicies: number }>
+}
+
+export interface DelayRiskService {
+  list(): Promise<readonly DelayRiskPrediction[]>
+  scan(): Promise<readonly DelayRiskPrediction[]>
+  acknowledge(predictionId: string): Promise<readonly DelayRiskPrediction[]>
+}
+
+export interface CopilotService {
+  query(question: string): Promise<CopilotAnswer>
+}
+
 export interface TrackingService {
   getFleetSnapshot(): Promise<FleetSnapshot>
 }
@@ -83,11 +113,16 @@ export interface SettingsService {
 
 export interface AppServices {
   analytics: AnalyticsService
+  copilot: CopilotService
+  automations: AutomationService
+  delayRisks: DelayRiskService
   assignments: AssignmentService
   dashboard: DashboardService
   drivers: DriverService
   incidents: IncidentService
+  imports: ImportService
   notifications: NotificationService
+  reports: ReportService
   orders: OrderService
   routePlanning: RoutePlanningService
   settings: SettingsService
