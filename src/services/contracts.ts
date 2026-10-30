@@ -1,4 +1,4 @@
-import type { AnalyticsRange, AnalyticsReport, Assignment, CompanySettings, DashboardOverview, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, NotificationSettings, OperationsOrder, OrderPriority, WorkspaceSettings } from '../types/dispatch'
+import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, CompanySettings, DashboardOverview, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, NotificationSettings, NotificationType, OperationalIncident, OperationsOrder, OrderPriority, RoutePlanRecommendation, WorkspaceSettings } from '../types/dispatch'
 
 export interface CreateDriverInput {
   capacity: number
@@ -44,6 +44,24 @@ export interface AssignmentService {
   getRecommendation(orderId: string): Promise<DispatchRecommendation>
 }
 
+export interface RoutePlanningService {
+  approve(driverId: string, recommendation: RoutePlanRecommendation): Promise<RoutePlanRecommendation>
+  getRecommendation(driverId: string): Promise<RoutePlanRecommendation>
+}
+
+export interface IncidentService {
+  decide(incidentId: string, recommendationId: string, decision: 'approve' | 'reject'): Promise<OperationalIncident>
+  list(): Promise<readonly OperationalIncident[]>
+  scan(): Promise<readonly OperationalIncident[]>
+}
+
+export interface NotificationService {
+  list(type?: NotificationType): Promise<{ notifications: readonly AppNotification[]; unreadCount: number }>
+  markRead(notificationId: string): Promise<{ notifications: readonly AppNotification[]; unreadCount: number }>
+  getPreferences(): Promise<readonly { type: NotificationType; enabled: boolean }[]>
+  savePreference(type: NotificationType, enabled: boolean): Promise<readonly { type: NotificationType; enabled: boolean }[]>
+}
+
 export interface TrackingService {
   getFleetSnapshot(): Promise<FleetSnapshot>
 }
@@ -68,7 +86,10 @@ export interface AppServices {
   assignments: AssignmentService
   dashboard: DashboardService
   drivers: DriverService
+  incidents: IncidentService
+  notifications: NotificationService
   orders: OrderService
+  routePlanning: RoutePlanningService
   settings: SettingsService
   tracking: TrackingService
 }

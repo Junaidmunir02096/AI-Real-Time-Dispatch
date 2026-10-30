@@ -20,6 +20,7 @@ const apiToOrderStatus = {
   in_transit: OrderStatus.IN_TRANSIT,
   delivered: OrderStatus.DELIVERED,
   cancelled: OrderStatus.CANCELLED,
+  failed: OrderStatus.FAILED,
 } as const
 
 type OrderListRecord = Awaited<ReturnType<typeof listOrders>>['items'][number]
@@ -52,6 +53,22 @@ const toOrderDto = (order: OrderListRecord | OrderDetailsRecord) => {
     cancelledAt: order.cancelledAt?.toISOString() ?? null,
     cancellationReason: order.cancellationReason,
     deliveredAt: order.deliveredAt?.toISOString() ?? null,
+    deliveryProof: order.deliveryProof ? {
+      id: order.deliveryProof.id,
+      recipientName: order.deliveryProof.recipientName,
+      completedAt: order.deliveryProof.completedAt.toISOString(),
+      notes: order.deliveryProof.notes,
+      hasPhoto: Boolean(order.deliveryProof.photoStorageKey),
+      hasSignature: Boolean(order.deliveryProof.signatureStorageKey),
+    } : null,
+    deliveryExceptions: order.deliveryExceptions.map((exception) => ({
+      id: exception.id,
+      reason: exception.reason.toLowerCase(),
+      notes: exception.notes,
+      retryScheduledAt: exception.retryScheduledAt?.toISOString() ?? null,
+      resolvedAt: exception.resolvedAt?.toISOString() ?? null,
+      createdAt: exception.createdAt.toISOString(),
+    })),
     assignedDriver: activeAssignment ? {
       id: activeAssignment.driver.id,
       referenceCode: activeAssignment.driver.referenceCode,
@@ -249,6 +266,9 @@ export async function transitionOrder(context: AuthenticationContext, orderId: s
     if (current.version !== version) throw versionConflict()
 
     const target = apiToOrderStatus[targetStatus]
+    if (context.user.role === UserRole.DRIVER && target === OrderStatus.DELIVERED) {
+      throw new AppError({ code: 'DELIVERY_PROOF_REQUIRED', message: 'Submit delivery proof to complete this delivery.', statusCode: 409 })
+    }
     const allowed = (current.status === OrderStatus.ASSIGNED && target === OrderStatus.IN_TRANSIT)
       || (current.status === OrderStatus.IN_TRANSIT && target === OrderStatus.DELIVERED)
     if (!allowed) {

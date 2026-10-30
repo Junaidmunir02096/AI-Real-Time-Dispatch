@@ -6,6 +6,12 @@ import { driverRouter } from './driver.routes.js'
 import { healthRouter } from './health.routes.js'
 import { orderRouter } from './order.routes.js'
 import { trackingRouter } from './tracking.routes.js'
+import { deliveryRouter } from './delivery.routes.js'
+import { publicTrackingRouter } from './public-tracking.routes.js'
+import { trackingTokenRouter } from './tracking-token.routes.js'
+import { routeRouter } from './route.routes.js'
+import { incidentRouter } from './incident.routes.js'
+import { notificationRouter } from './notification.routes.js'
 
 export const apiRouter = Router()
 
@@ -16,3 +22,9 @@ apiRouter.use('/drivers', driverRouter)
 apiRouter.use('/health', healthRouter)
 apiRouter.use('/orders', orderRouter)
 apiRouter.use('/tracking', trackingRouter)
+apiRouter.use('/delivery', deliveryRouter)
+apiRouter.use('/public-tracking', publicTrackingRouter)
+apiRouter.use('/tracking-links', trackingTokenRouter)
+apiRouter.use('/routes', routeRouter)
+apiRouter.use('/incidents', incidentRouter)
+apiRouter.use('/notifications', notificationRouter)

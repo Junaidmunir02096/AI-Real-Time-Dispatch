@@ -25,6 +25,17 @@ interface ServerToClientEvents {
   'driver:duty.updated': (event: DriverDutyUpdatedEvent) => void
   'driver:location.updated': (event: DriverLocationUpdatedEvent) => void
   'order:status.updated': (event: { orderId: string; status: string; version: number }) => void
+  'notification:created': (event: {
+    id: string
+    type: string
+    title: string
+    message: string
+    resourceType: string | null
+    resourceId: string | null
+    readAt: string | null
+    createdAt: string
+    unreadCount: number
+  }) => void
 }
 
 interface SocketData {
@@ -61,6 +72,7 @@ const authorizeSocket = async (socket: DispatchSocket, next: (error?: Error) => 
     const auth = await authenticateSession(sessionToken)
     socket.data.auth = auth
     await socket.join(`organization:${auth.user.organization.id}`)
+    await socket.join(`user:${auth.user.id}`)
     if (auth.user.driverId) await socket.join(`driver:${auth.user.driverId}`)
     next()
   } catch {
@@ -99,6 +111,10 @@ export function broadcastDriverDuty(organizationId: string, event: DriverDutyUpd
 
 export function broadcastOrderStatus(organizationId: string, event: { orderId: string; status: string; version: number }) {
   realtimeServer?.to(`organization:${organizationId}`).emit('order:status.updated', event)
+}
+
+export function broadcastNotification(userId: string, event: Parameters<ServerToClientEvents['notification:created']>[0]) {
+  realtimeServer?.to(`user:${userId}`).emit('notification:created', event)
 }
 
 export function disconnectRealtimeClients() {

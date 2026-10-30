@@ -8,7 +8,7 @@ const portalDriverInclude = {
   currentLocation: true,
   assignments: {
     where: { status: { in: [...activeAssignmentStatuses] } },
-    include: { order: true },
+    include: { order: { include: { deliveryProof: true, deliveryExceptions: { orderBy: { createdAt: 'desc' } } } } },
     orderBy: { createdAt: 'desc' as const },
   },
 } satisfies Prisma.DriverInclude
@@ -68,7 +68,7 @@ export function upsertCurrentLocation(database: DatabaseClient, data: {
 export function listPortalAssignments(database: DatabaseClient, organizationId: string, driverId: string) {
   return database.assignment.findMany({
     where: { organizationId, driverId },
-    include: { order: true },
+    include: { order: { include: { deliveryProof: true, deliveryExceptions: { orderBy: { createdAt: 'desc' } } } } },
     orderBy: { createdAt: 'desc' },
   })
 }
@@ -76,11 +76,7 @@ export function listPortalAssignments(database: DatabaseClient, organizationId: 
 export function findPortalAssignmentByOrder(database: DatabaseClient, organizationId: string, driverId: string, orderId: string) {
   return database.assignment.findFirst({
     where: { organizationId, driverId, orderId },
-    include: {
-      order: {
-        include: { deliveryEvents: { orderBy: { occurredAt: 'desc' } } },
-      },
-    },
+    include: { order: { include: { deliveryEvents: { orderBy: { occurredAt: 'desc' } }, deliveryProof: true, deliveryExceptions: { orderBy: { createdAt: 'desc' } } } } },
     orderBy: { createdAt: 'desc' },
   })
 }

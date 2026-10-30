@@ -37,6 +37,8 @@ const environmentSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100).default(5),
+  POD_STORAGE_DIR: z.string().trim().min(1).default('./storage/private'),
+  POD_MAX_FILE_BYTES: z.coerce.number().int().min(1024).max(5 * 1024 * 1024).default(5 * 1024 * 1024),
 }).superRefine((configuration, context) => {
   if (configuration.NODE_ENV !== 'production') return
 

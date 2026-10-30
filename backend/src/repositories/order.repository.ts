@@ -10,12 +10,16 @@ const orderListInclude = {
     include: { driver: true },
   },
   deliveryEvents: { orderBy: { occurredAt: 'desc' as const }, take: 1 },
+  deliveryProof: true,
+  deliveryExceptions: { orderBy: { createdAt: 'desc' as const }, take: 3 },
 } satisfies Prisma.OrderInclude
 
 const orderDetailsInclude = {
   assignments: { include: { driver: true }, orderBy: { createdAt: 'desc' as const } },
   deliveryEvents: { orderBy: { occurredAt: 'desc' as const } },
   dispatchDecisions: { orderBy: { createdAt: 'desc' as const }, take: 10 },
+  deliveryProof: true,
+  deliveryExceptions: { orderBy: { createdAt: 'desc' as const } },
 } satisfies Prisma.OrderInclude
 
 interface OrderListParams {

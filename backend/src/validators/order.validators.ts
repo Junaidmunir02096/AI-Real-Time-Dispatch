@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { paginationQuerySchema, sortOrderSchema } from './common.validators.js'
 
 export const orderPrioritySchema = z.enum(['normal', 'high', 'urgent'])
-export const orderStatusSchema = z.enum(['unassigned', 'assigned', 'in_transit', 'delivered', 'cancelled'])
+export const orderStatusSchema = z.enum(['unassigned', 'assigned', 'in_transit', 'delivered', 'failed', 'cancelled'])
 
 const locationSchema = z.object({
   label: z.string().trim().min(2).max(240),

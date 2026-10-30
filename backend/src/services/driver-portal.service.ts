@@ -1,6 +1,6 @@
 import { prisma } from '../database/prisma.js'
 import { AppError } from '../errors/app-error.js'
-import { AssignmentStatus, DriverStatus, OrderStatus } from '../generated/prisma/enums.js'
+import { AssignmentStatus, DriverStatus, NotificationType, OrderStatus, UserRole } from '../generated/prisma/enums.js'
 import { createAuditLog } from '../repositories/audit.repository.js'
 import { broadcastDriverDuty } from '../realtime/realtime-server.js'
 import {
@@ -14,6 +14,7 @@ import {
 } from '../repositories/driver-portal.repository.js'
 import type { AuthenticationContext } from '../types/auth.js'
 import type { DriverLocationInput } from '../validators/driver-portal.validators.js'
+import { notifyOrganizationRoles } from './notification.service.js'
 
 const maximumFutureClockSkewMilliseconds = 5 * 60 * 1000
 
@@ -61,6 +62,22 @@ const toOrderDto = (assignment: Awaited<ReturnType<typeof listPortalAssignments>
   requestedAt: assignment.order.requestedAt.toISOString(),
   estimatedDeliveryMinutes: assignment.order.estimatedDeliveryMinutes,
   version: assignment.order.version,
+  deliveryProof: assignment.order.deliveryProof ? {
+    id: assignment.order.deliveryProof.id,
+    recipientName: assignment.order.deliveryProof.recipientName,
+    completedAt: assignment.order.deliveryProof.completedAt.toISOString(),
+    notes: assignment.order.deliveryProof.notes,
+    hasPhoto: Boolean(assignment.order.deliveryProof.photoStorageKey),
+    hasSignature: Boolean(assignment.order.deliveryProof.signatureStorageKey),
+  } : null,
+  deliveryExceptions: assignment.order.deliveryExceptions.map((exception) => ({
+    id: exception.id,
+    reason: exception.reason.toLowerCase(),
+    notes: exception.notes,
+    retryScheduledAt: exception.retryScheduledAt?.toISOString() ?? null,
+    resolvedAt: exception.resolvedAt?.toISOString() ?? null,
+    createdAt: exception.createdAt.toISOString(),
+  })),
 })
 
 export async function getDriverPortal(context: AuthenticationContext) {
@@ -225,7 +242,7 @@ export async function getDriverOrder(context: AuthenticationContext, orderId: st
 
 export async function acceptOwnAssignment(context: AuthenticationContext, orderId: string, _requestId: string) {
   const driverId = requireDriverId(context)
-  return prisma.$transaction(async (transaction) => {
+  const result = await prisma.$transaction(async (transaction) => {
     const assignment = await transaction.assignment.findFirst({
       where: {
         organizationId: context.user.organization.id,
@@ -270,11 +287,21 @@ export async function acceptOwnAssignment(context: AuthenticationContext, orderI
       orderStatus: updatedAssignment.order.status.toLowerCase(),
     }
   })
+  await notifyOrganizationRoles({
+    organizationId: context.user.organization.id,
+    type: NotificationType.ASSIGNMENT_ACCEPTED,
+    title: 'Assignment accepted',
+    message: `Driver accepted assignment ${orderId}.`,
+    dedupeKey: `assignment-accepted:${orderId}:${driverId}`,
+    resourceType: 'order',
+    resourceId: orderId,
+  }, [UserRole.ADMIN, UserRole.DISPATCHER])
+  return result
 }
 
 export async function rejectOwnAssignment(context: AuthenticationContext, orderId: string, _requestId: string) {
   const driverId = requireDriverId(context)
-  return prisma.$transaction(async (transaction) => {
+  const result = await prisma.$transaction(async (transaction) => {
     const assignment = await transaction.assignment.findFirst({
       where: {
         organizationId: context.user.organization.id,
@@ -312,4 +339,14 @@ export async function rejectOwnAssignment(context: AuthenticationContext, orderI
       orderStatus: updatedAssignment.order?.status?.toLowerCase() ?? 'unassigned',
     }
   })
+  await notifyOrganizationRoles({
+    organizationId: context.user.organization.id,
+    type: NotificationType.ASSIGNMENT_REJECTED,
+    title: 'Assignment rejected',
+    message: `Driver rejected assignment ${orderId}; dispatcher review is required.`,
+    dedupeKey: `assignment-rejected:${orderId}:${driverId}`,
+    resourceType: 'order',
+    resourceId: orderId,
+  }, [UserRole.ADMIN, UserRole.DISPATCHER])
+  return result
 }

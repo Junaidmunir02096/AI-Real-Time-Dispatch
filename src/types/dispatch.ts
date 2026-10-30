@@ -1,6 +1,6 @@
 export type DriverStatus = 'available' | 'on_trip' | 'offline'
 export type OrderPriority = 'normal' | 'high' | 'urgent'
-export type OrderStatus = 'unassigned' | 'assigned' | 'in_transit' | 'delivered' | 'cancelled'
+export type OrderStatus = 'unassigned' | 'assigned' | 'in_transit' | 'delivered' | 'failed' | 'cancelled'
 export type AssignmentStatus = 'recommended' | 'approved' | 'rejected'
 
 export interface GeoPoint {
@@ -98,6 +98,65 @@ export interface FleetMapMarker {
   y: number
 }
 
+export interface RoutePlanStop {
+  etaMinutes: number
+  kind: 'pickup' | 'dropoff'
+  label: string
+  orderId: string
+  sequence: number
+}
+
+export interface RoutePlanRecommendation {
+  id?: string
+  baselineOrderIds: readonly string[]
+  computationTimeMs: number
+  deadlineViolationCount: number
+  driverId: string
+  proposedOrderIds: readonly string[]
+  routingSource: 'geographic-baseline-fallback'
+  stops: readonly RoutePlanStop[]
+  totalDistanceKm: number
+  totalDurationMinutes: number
+  version?: number
+}
+
+export type OperationalIncidentSeverity = 'low' | 'medium' | 'high' | 'critical'
+export type RecoveryRecommendationStatus = 'proposed' | 'approved' | 'rejected'
+export type RecoveryAction = 'wait_monitor' | 'contact_driver' | 'reassign_unpicked' | 'prioritize_urgent' | 'recalculate_route' | 'escalate_dispatcher'
+
+export interface OperationalIncident {
+  id: string
+  title: string
+  type: string
+  severity: OperationalIncidentSeverity
+  status: 'open' | 'acknowledged' | 'resolved' | 'dismissed'
+  explanation: string
+  impactEstimate: string | null
+  driver: { id: string; name: string; referenceCode: string } | null
+  order: { id: string; referenceCode: string; status: string } | null
+  detectedAt: string
+  recommendations: readonly {
+    id: string
+    action: RecoveryAction
+    status: RecoveryRecommendationStatus
+    reason: string
+    estimatedImpact: string | null
+    requiresApproval: boolean
+  }[]
+}
+
+export type NotificationType = 'order_assigned' | 'assignment_accepted' | 'assignment_rejected' | 'delivery_delay' | 'driver_offline' | 'delivery_completed' | 'incident_escalated'
+export interface AppNotification {
+  id: string
+  type: NotificationType
+  title: string
+  message: string
+  resourceType: string | null
+  resourceId: string | null
+  readAt: string | null
+  createdAt: string
+}
+
 export interface DashboardDispatchRecommendation {
   assignmentId: string
   orderId: string
@@ -136,6 +195,21 @@ export interface DispatchOrder extends Order {
 
 export interface OperationsOrder extends DispatchOrder {
   assignedDriverName?: string
+  deliveryProof?: {
+    completedAt: string
+    hasPhoto: boolean
+    hasSignature: boolean
+    recipientName: string
+    notes: string | null
+  } | null
+  deliveryExceptions?: readonly {
+    createdAt: string
+    id: string
+    notes: string | null
+    reason: string
+    resolvedAt: string | null
+    retryScheduledAt: string | null
+  }[]
   updatedLabel: string
 }
 

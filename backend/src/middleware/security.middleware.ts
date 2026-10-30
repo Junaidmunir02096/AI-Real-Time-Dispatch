@@ -30,3 +30,17 @@ export const loginRateLimiter = rateLimit({
     }))
   },
 })
+
+export const publicTrackingRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_request, _response, next) => {
+    next(new AppError({
+      code: 'TRACKING_RATE_LIMIT_EXCEEDED',
+      message: 'Too many tracking requests. Please try again later.',
+      statusCode: 429,
+    }))
+  },
+})

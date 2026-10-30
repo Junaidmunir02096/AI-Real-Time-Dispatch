@@ -21,9 +21,7 @@ const geolocationErrorMessage = (error: GeolocationPositionError) => {
 
 const actionForOrder = (order: DriverPortalOrder) => order.status === 'assigned'
   ? { label: 'Start delivery', status: 'in_transit' as const }
-  : order.status === 'in_transit'
-    ? { label: 'Mark delivered', status: 'delivered' as const }
-    : null
+  : null
 
 export function DriverDashboardPage() {
   const { csrfToken, logout, user } = useAuth()
@@ -35,6 +33,14 @@ export function DriverDashboardPage() {
   const [latestLocation, setLatestLocation] = useState<DriverGpsLocation | null>(null)
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null)
+  const [proofOrderId, setProofOrderId] = useState<string | null>(null)
+  const [recipientName, setRecipientName] = useState('')
+  const [deliveryNotes, setDeliveryNotes] = useState('')
+  const [photo, setPhoto] = useState<File | undefined>()
+  const [signature, setSignature] = useState<File | undefined>()
+  const [failureOrderId, setFailureOrderId] = useState<string | null>(null)
+  const [failureReason, setFailureReason] = useState<'recipient_unavailable' | 'incorrect_address' | 'customer_refused' | 'other'>('recipient_unavailable')
+  const [failureNotes, setFailureNotes] = useState('')
   const watchIdRef = useRef<number | null>(null)
   const lastSentAtRef = useRef(0)
   const isSendingRef = useRef(false)
@@ -156,11 +162,51 @@ export function DriverDashboardPage() {
     try {
       await driverPortalService.updateOrderStatus(csrfToken, order, action.status)
       await loadPortal()
-      setNotice(action.status === 'delivered' ? `Order ${order.referenceCode} completed.` : `Order ${order.referenceCode} is now in transit.`)
+      setNotice(`Order ${order.referenceCode} is now in transit.`)
     } catch (updateError: unknown) {
       setError(updateError instanceof BrowserApiError ? updateError.message : 'Unable to update the order.')
     } finally {
       setUpdatingOrderId(null)
+    }
+  }
+
+  const handleSubmitProof = async (order: DriverPortalOrder) => {
+      if (!csrfToken || !recipientName.trim()) {
+        setError('Recipient name is required to complete delivery.')
+        return
+      }
+      setUpdatingOrderId(order.id)
+      setError(null)
+      try {
+        await driverPortalService.submitProof(csrfToken, order.id, { notes: deliveryNotes || undefined, photo, recipientName, signature })
+        await loadPortal()
+        setProofOrderId(null)
+        setRecipientName('')
+        setDeliveryNotes('')
+        setPhoto(undefined)
+        setSignature(undefined)
+        setNotice(`Delivery proof for ${order.referenceCode} was submitted securely.`)
+      } catch (submitError: unknown) {
+        setError(submitError instanceof BrowserApiError ? submitError.message : 'Unable to submit delivery proof.')
+      } finally {
+        setUpdatingOrderId(null)
+      }
+    }
+
+  const handleReportFailure = async (order: DriverPortalOrder) => {
+      if (!csrfToken) return
+      setUpdatingOrderId(order.id)
+      setError(null)
+      try {
+        await driverPortalService.reportFailure(csrfToken, order.id, failureReason, failureNotes || undefined)
+        await loadPortal()
+        setFailureOrderId(null)
+        setFailureNotes('')
+        setNotice(`Delivery exception for ${order.referenceCode} was recorded.`)
+      } catch (failureError: unknown) {
+        setError(failureError instanceof BrowserApiError ? failureError.message : 'Unable to record the delivery exception.')
+      } finally {
+        setUpdatingOrderId(null)
     }
   }
 
@@ -205,7 +251,7 @@ export function DriverDashboardPage() {
         <div className="flex items-end justify-between gap-3"><div><h2 id="orders-title" className="text-lg font-bold text-text-primary">Assigned deliveries</h2><p className="mt-1 text-sm text-text-secondary">Only deliveries assigned to your authenticated driver profile are shown.</p></div><StatusBadge tone="info">{portal.orders.length} orders</StatusBadge></div>
         {portal.orders.length === 0 ? <div className="mt-4"><EmptyState title="No assigned deliveries" description="New assignments will appear here after the dispatcher approves them." /></div> : <div className="mt-4 grid gap-4 lg:grid-cols-2">{portal.orders.map((order) => {
           const action = actionForOrder(order)
-          return <Card key={order.assignmentId} padding="md"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-brand-primary">{order.referenceCode}</p><h3 className="mt-1 text-base font-bold text-text-primary">{order.customerName}</h3></div><StatusBadge tone={order.status === 'delivered' ? 'success' : order.status === 'in_transit' ? 'info' : 'warning'}>{order.status.replace('_', ' ')}</StatusBadge></div><dl className="mt-4 grid gap-3 text-sm"><div className="flex gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-brand-primary" aria-hidden="true" /><div><dt className="text-xs text-text-secondary">Pickup</dt><dd className="font-medium text-text-primary">{order.pickup.label}</dd></div></div><div className="flex gap-2"><PackageCheck className="mt-0.5 size-4 shrink-0 text-status-success" aria-hidden="true" /><div><dt className="text-xs text-text-secondary">Drop-off</dt><dd className="font-medium text-text-primary">{order.dropoff.label}</dd></div></div></dl>{action && <Button className="mt-5 w-full sm:w-auto" isLoading={updatingOrderId === order.id} onClick={() => handleOrderAction(order)}>{action.label}</Button>}</Card>
+          return <Card key={order.assignmentId} padding="md"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-brand-primary">{order.referenceCode}</p><h3 className="mt-1 text-base font-bold text-text-primary">{order.customerName}</h3></div><StatusBadge tone={order.status === 'delivered' ? 'success' : order.status === 'failed' ? 'danger' : order.status === 'in_transit' ? 'info' : 'warning'}>{order.status.replace('_', ' ')}</StatusBadge></div><dl className="mt-4 grid gap-3 text-sm"><div className="flex gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-brand-primary" aria-hidden="true" /><div><dt className="text-xs text-text-secondary">Pickup</dt><dd className="font-medium text-text-primary">{order.pickup.label}</dd></div></div><div className="flex gap-2"><PackageCheck className="mt-0.5 size-4 shrink-0 text-status-success" aria-hidden="true" /><div><dt className="text-xs text-text-secondary">Drop-off</dt><dd className="font-medium text-text-primary">{order.dropoff.label}</dd></div></div></dl>{order.deliveryProof && <InlineNotice><strong>Proof submitted</strong> · {order.deliveryProof.recipientName} · {new Date(order.deliveryProof.completedAt).toLocaleString()}</InlineNotice>}{action && <Button className="mt-5 w-full sm:w-auto" isLoading={updatingOrderId === order.id} onClick={() => handleOrderAction(order)}>{action.label}</Button>}{order.status === 'in_transit' && !order.deliveryProof && <div className="mt-5 border-t border-border-default pt-4"><div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => setProofOrderId(proofOrderId === order.id ? null : order.id)}>Complete delivery</Button><Button size="sm" variant="danger" onClick={() => setFailureOrderId(failureOrderId === order.id ? null : order.id)}>Report failed delivery</Button></div>{proofOrderId === order.id && <div className="mt-4 grid gap-3 rounded-control bg-surface-muted p-3"><label className="grid gap-1 text-xs font-semibold text-text-secondary">Recipient name<input className="h-10 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary" value={recipientName} onChange={(event) => setRecipientName(event.target.value)} /></label><label className="grid gap-1 text-xs font-semibold text-text-secondary">Delivery notes <textarea className="min-h-20 rounded-control border border-border-default bg-white p-3 text-sm font-normal text-text-primary" value={deliveryNotes} onChange={(event) => setDeliveryNotes(event.target.value)} maxLength={1000} /></label><label className="grid gap-1 text-xs font-semibold text-text-secondary">Delivery photo (optional)<input type="file" accept="image/jpeg,image/png,image/webp" className="text-xs font-normal text-text-primary" onChange={(event) => setPhoto(event.target.files?.[0])} /></label><label className="grid gap-1 text-xs font-semibold text-text-secondary">Digital signature (optional)<input type="file" accept="image/jpeg,image/png,image/webp" className="text-xs font-normal text-text-primary" onChange={(event) => setSignature(event.target.files?.[0])} /></label><Button isLoading={updatingOrderId === order.id} onClick={() => handleSubmitProof(order)}>{updatingOrderId === order.id ? 'Uploading evidence…' : 'Submit proof and complete'}</Button></div>}{failureOrderId === order.id && <div className="mt-4 grid gap-3 rounded-control bg-status-danger-surface p-3"><label className="grid gap-1 text-xs font-semibold text-text-secondary">Failure reason<select className="h-10 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary" value={failureReason} onChange={(event) => setFailureReason(event.target.value as typeof failureReason)}><option value="recipient_unavailable">Recipient unavailable</option><option value="incorrect_address">Incorrect address</option><option value="customer_refused">Customer refused delivery</option><option value="other">Other</option></select></label><label className="grid gap-1 text-xs font-semibold text-text-secondary">Notes <textarea className="min-h-20 rounded-control border border-border-default bg-white p-3 text-sm font-normal text-text-primary" value={failureNotes} onChange={(event) => setFailureNotes(event.target.value)} maxLength={1000} /></label><Button variant="danger" isLoading={updatingOrderId === order.id} onClick={() => handleReportFailure(order)}>Record failed delivery</Button></div>}</div>}</Card>
         })}</div>}
       </section>
     </div>

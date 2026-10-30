@@ -19,8 +19,24 @@ export interface DriverPortalOrder {
   priority: 'normal' | 'high' | 'urgent'
   referenceCode: string
   requestedAt: string
-  status: 'assigned' | 'in_transit' | 'delivered' | 'cancelled' | 'unassigned'
+  status: 'assigned' | 'in_transit' | 'delivered' | 'failed' | 'cancelled' | 'unassigned'
   version: number
+  deliveryProof: {
+    completedAt: string
+    hasPhoto: boolean
+    hasSignature: boolean
+    id: string
+    notes: string | null
+    recipientName: string
+  } | null
+  deliveryExceptions: readonly {
+    createdAt: string
+    id: string
+    notes: string | null
+    reason: string
+    resolvedAt: string | null
+    retryScheduledAt: string | null
+  }[]
 }
 
 export interface DriverPortalData {
@@ -71,7 +87,7 @@ const parseOrder = (value: unknown): DriverPortalOrder => {
   if (!isRecord(value) || typeof value.version !== 'number' || typeof value.estimatedDeliveryMinutes !== 'number') throw new Error('Invalid driver order response.')
   const priority = requiredString(value, 'priority')
   const status = requiredString(value, 'status')
-  if (!['normal', 'high', 'urgent'].includes(priority) || !['assigned', 'in_transit', 'delivered', 'cancelled', 'unassigned'].includes(status)) {
+  if (!['normal', 'high', 'urgent'].includes(priority) || !['assigned', 'in_transit', 'delivered', 'failed', 'cancelled', 'unassigned'].includes(status)) {
     throw new Error('Invalid driver order state response.')
   }
   return {
@@ -87,8 +103,38 @@ const parseOrder = (value: unknown): DriverPortalOrder => {
     requestedAt: requiredString(value, 'requestedAt'),
     status: status as DriverPortalOrder['status'],
     version: value.version,
+    deliveryProof: isRecord(value.deliveryProof) ? {
+      completedAt: requiredString(value.deliveryProof, 'completedAt'),
+      hasPhoto: value.deliveryProof.hasPhoto === true,
+      hasSignature: value.deliveryProof.hasSignature === true,
+      id: requiredString(value.deliveryProof, 'id'),
+      notes: typeof value.deliveryProof.notes === 'string' ? value.deliveryProof.notes : null,
+      recipientName: requiredString(value.deliveryProof, 'recipientName'),
+    } : null,
+    deliveryExceptions: Array.isArray(value.deliveryExceptions) ? value.deliveryExceptions.map((item) => {
+      if (!isRecord(item)) throw new Error('Invalid delivery exception response.')
+      return {
+        createdAt: requiredString(item, 'createdAt'),
+        id: requiredString(item, 'id'),
+        notes: typeof item.notes === 'string' ? item.notes : null,
+        reason: requiredString(item, 'reason'),
+        resolvedAt: typeof item.resolvedAt === 'string' ? item.resolvedAt : null,
+        retryScheduledAt: typeof item.retryScheduledAt === 'string' ? item.retryScheduledAt : null,
+      }
+    }) : [],
   }
 }
+
+const fileToUpload = async (file: File) => ({
+  contentType: file.type as 'image/jpeg' | 'image/png' | 'image/webp',
+  data: await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+    reader.onerror = () => reject(new Error('Unable to read the selected evidence file.'))
+    reader.readAsDataURL(file)
+  }),
+  fileName: file.name,
+})
 
 const parsePortal = (value: unknown): DriverPortalData => {
   if (!isRecord(value) || !isRecord(value.driver) || !Array.isArray(value.orders)) throw new Error('Invalid driver portal response.')
@@ -135,6 +181,19 @@ export const driverPortalService = {
     await browserApiRequest(`/driver/orders/${encodeURIComponent(order.id)}/status`, {
       method: 'POST',
       body: JSON.stringify({ status, version: order.version }),
+    }, csrfToken)
+  },
+  async submitProof(csrfToken: string, orderId: string, input: { notes?: string; photo?: File; recipientName: string; signature?: File }) {
+    const [photo, signature] = await Promise.all([input.photo ? fileToUpload(input.photo) : undefined, input.signature ? fileToUpload(input.signature) : undefined])
+    return browserApiRequest(`/delivery/orders/${encodeURIComponent(orderId)}/proof`, {
+      method: 'POST',
+      body: JSON.stringify({ notes: input.notes, photo, recipientName: input.recipientName, signature }),
+    }, csrfToken)
+  },
+  async reportFailure(csrfToken: string, orderId: string, reason: 'recipient_unavailable' | 'incorrect_address' | 'customer_refused' | 'other', notes?: string) {
+    return browserApiRequest(`/delivery/orders/${encodeURIComponent(orderId)}/failure`, {
+      method: 'POST',
+      body: JSON.stringify({ notes, reason }),
     }, csrfToken)
   },
 }

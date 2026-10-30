@@ -5,12 +5,62 @@ import { dashboardMetrics } from '../../data/mock-dispatch-data'
 import { fleetDrivers, fleetMapMarkers } from '../../data/mock-fleet-data'
 import { initialOperationsOrders } from '../../data/mock-orders-data'
 import { initialWorkspaceSettings } from '../../data/mock-settings-data'
-import type { Assignment, DispatchOrder, FleetDriver, OperationsOrder } from '../../types/dispatch'
+import type { AppNotification, Assignment, DispatchOrder, FleetDriver, NotificationType, OperationalIncident, OperationsOrder, RoutePlanRecommendation } from '../../types/dispatch'
 import type { AppServices, AssignmentApprovalInput, CreateDriverInput, CreateOrderInput, UpdateDriverInput, UpdateOrderInput } from '../contracts'
 import { ServiceError } from '../errors'
 
 let mockOrderSequence = 3800
 let mockDriverSequence = 100
+
+const routeRecommendationFor = (driverId: string): RoutePlanRecommendation => {
+  const driver = fleetDrivers.find((candidate) => candidate.id === driverId)
+  const assigned = initialOperationsOrders.filter((order) => order.assignedDriverName === driver?.name && (order.status === 'assigned' || order.status === 'in_transit'))
+  const proposed = [...assigned].sort((left, right) => (left.priority === 'urgent' ? -1 : right.priority === 'urgent' ? 1 : left.requestedAt.localeCompare(right.requestedAt)))
+  const stops = proposed.flatMap((order, index) => {
+    const pickup = order.status === 'in_transit' ? [] : [{ etaMinutes: index * 6 + 4, kind: 'pickup' as const, label: order.pickup.label, orderId: order.id, sequence: 0 }]
+    return [...pickup, { etaMinutes: index * 6 + 10, kind: 'dropoff' as const, label: order.dropoff.label, orderId: order.id, sequence: 0 }]
+  }).map((stop, index) => ({ ...stop, sequence: index + 1 }))
+  return {
+    baselineOrderIds: assigned.map((order) => order.id),
+    computationTimeMs: 2,
+    deadlineViolationCount: 0,
+    driverId,
+    proposedOrderIds: proposed.map((order) => order.id),
+    routingSource: 'geographic-baseline-fallback',
+    stops,
+    totalDistanceKm: Number((proposed.length * 4.2).toFixed(2)),
+    totalDurationMinutes: proposed.length * 12,
+  }
+
+}
+
+let mockIncident: OperationalIncident = {
+  id: 'incident-simulated-stale-gps',
+  title: 'GPS location is stale for Usman Ali',
+  type: 'stale_gps',
+  severity: 'high',
+  status: 'open',
+  explanation: 'No location update has been received for more than 10 minutes.',
+  impactEstimate: '2 assigned orders may lose reliable ETA monitoring.',
+  driver: { id: 'drv-usman-ali', name: 'Usman Ali', referenceCode: 'DRV-004' },
+  order: { id: 'DQ-3452', referenceCode: 'DQ-3452', status: 'in_transit' },
+  detectedAt: '2026-10-30T10:00:00Z',
+  recommendations: [
+    { id: 'recovery-contact-driver', action: 'contact_driver', status: 'proposed', reason: 'Confirm driver connectivity and safety before changing assignment state.', estimatedImpact: null, requiresApproval: true },
+    { id: 'recovery-monitor', action: 'wait_monitor', status: 'proposed', reason: 'Keep the assignment unchanged while the freshness window is monitored.', estimatedImpact: null, requiresApproval: true },
+  ],
+}
+
+let mockNotifications: AppNotification[] = [{
+  id: 'notification-demo-assignment',
+  type: 'order_assigned',
+  title: 'New order assigned',
+  message: 'Order DQ-3452 has been assigned to your operations queue.',
+  resourceType: 'order',
+  resourceId: 'DQ-3452',
+  readAt: null,
+  createdAt: '2026-10-30T10:12:00Z',
+}]
 
 const locationFromLabel = (label: string) => ({ latitude: 0, longitude: 0, label })
 
@@ -70,6 +120,28 @@ export const mockServices: AppServices = {
     async getRecommendation(orderId: string) {
       return getDispatchRecommendation(orderId)
     },
+  },
+  routePlanning: {
+    async approve(driverId: string, recommendation: RoutePlanRecommendation) {
+      return { ...recommendation, driverId }
+    },
+    async getRecommendation(driverId: string) {
+      return routeRecommendationFor(driverId)
+    },
+  },
+  incidents: {
+    async list() { return [mockIncident] },
+    async scan() { return [mockIncident] },
+    async decide(_incidentId: string, recommendationId: string, decision: 'approve' | 'reject') {
+      mockIncident = { ...mockIncident, status: decision === 'approve' ? 'acknowledged' : mockIncident.status, recommendations: mockIncident.recommendations.map((recommendation) => recommendation.id === recommendationId ? { ...recommendation, status: decision === 'approve' ? 'approved' : 'rejected' } : recommendation) }
+      return mockIncident
+    },
+  },
+  notifications: {
+    async list() { return { notifications: mockNotifications, unreadCount: mockNotifications.filter((notification) => !notification.readAt).length } },
+    async markRead(notificationId: string) { mockNotifications = mockNotifications.map((notification) => notification.id === notificationId ? { ...notification, readAt: new Date().toISOString() } : notification); return { notifications: mockNotifications, unreadCount: mockNotifications.filter((notification) => !notification.readAt).length } },
+    async getPreferences() { return ['order_assigned', 'assignment_accepted', 'assignment_rejected', 'delivery_delay', 'driver_offline', 'delivery_completed', 'incident_escalated'].map((type) => ({ type: type as NotificationType, enabled: true })) },
+    async savePreference(type: NotificationType, enabled: boolean) { return [{ type, enabled }] },
   },
   tracking: {
     async getFleetSnapshot() {
