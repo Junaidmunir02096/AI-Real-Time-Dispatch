@@ -14,7 +14,7 @@ import { apiRouter } from './routes/index.js'
 const corsOptions: CorsOptions = {
   credentials: true,
   methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-CSRF-Token', 'X-Request-Id'],
   exposedHeaders: ['X-Request-Id'],
   origin: (origin, callback) => {
     if (!origin || env.CORS_ORIGINS.includes(origin)) {

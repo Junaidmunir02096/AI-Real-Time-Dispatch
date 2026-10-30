@@ -9,6 +9,7 @@ const ids = {
   dispatcher: '20000000-0000-4000-8000-000000000001',
   operationsUser: '20000000-0000-4000-8000-000000000002',
   admin: '20000000-0000-4000-8000-000000000003',
+  driverUser: '20000000-0000-4000-8000-000000000004',
   driverA: '30000000-0000-4000-8000-000000000001',
   driverB: '30000000-0000-4000-8000-000000000002',
   driverC: '30000000-0000-4000-8000-000000000003',
@@ -18,9 +19,11 @@ const ids = {
   decisionActive: '50000000-0000-4000-8000-000000000001',
   decisionPending: '50000000-0000-4000-8000-000000000002',
   assignmentActive: '60000000-0000-4000-8000-000000000001',
+  assignmentAssigned: '60000000-0000-4000-8000-000000000002',
   eventCreated: '70000000-0000-4000-8000-000000000001',
   eventAssigned: '70000000-0000-4000-8000-000000000002',
   eventTransit: '70000000-0000-4000-8000-000000000003',
+  eventOrderAssigned: '70000000-0000-4000-8000-000000000004',
   auditSeed: '80000000-0000-4000-8000-000000000001',
 } as const
 
@@ -28,6 +31,10 @@ const adminSeedSchema = z.object({
   email: z.string().trim().email().max(320).transform((email) => email.toLowerCase()),
   displayName: z.string().trim().min(2).max(160),
   password: z.string().min(12).max(128),
+})
+
+const driverSeedSchema = adminSeedSchema.extend({
+  email: z.string().trim().email().max(320).transform((email) => email.toLowerCase()),
 })
 
 async function seed() {
@@ -89,17 +96,42 @@ async function seed() {
   }
 
   const drivers = [
-    { id: ids.driverA, referenceCode: 'DRV-1001', name: 'Demo Driver A', status: DriverStatus.AVAILABLE, vehicleLabel: 'DEMO-101', vehicleType: 'Demo Sedan', capacity: 3, rating: 4.9 },
-    { id: ids.driverB, referenceCode: 'DRV-1002', name: 'Demo Driver B', status: DriverStatus.ON_TRIP, vehicleLabel: 'DEMO-102', vehicleType: 'Demo Hatchback', capacity: 2, rating: 4.8 },
-    { id: ids.driverC, referenceCode: 'DRV-1003', name: 'Demo Driver C', status: DriverStatus.OFFLINE, vehicleLabel: 'DEMO-103', vehicleType: 'Demo Van', capacity: 4, rating: 4.7 },
+    { id: ids.driverA, referenceCode: 'DRV-1001', name: 'Demo Driver A', status: DriverStatus.OFFLINE, isOnDuty: false, vehicleLabel: 'DEMO-101', vehicleType: 'Demo Sedan', capacity: 3, rating: 4.9 },
+    { id: ids.driverB, referenceCode: 'DRV-1002', name: 'Demo Driver B', status: DriverStatus.ON_TRIP, isOnDuty: true, vehicleLabel: 'DEMO-102', vehicleType: 'Demo Hatchback', capacity: 2, rating: 4.8 },
+    { id: ids.driverC, referenceCode: 'DRV-1003', name: 'Demo Driver C', status: DriverStatus.OFFLINE, isOnDuty: false, vehicleLabel: 'DEMO-103', vehicleType: 'Demo Van', capacity: 4, rating: 4.7 },
   ] as const
 
   for (const driver of drivers) {
     await prisma.driver.upsert({
       where: { organizationId_referenceCode: { organizationId: ids.organization, referenceCode: driver.referenceCode } },
-      update: { name: driver.name, status: driver.status, vehicleLabel: driver.vehicleLabel, vehicleType: driver.vehicleType, capacity: driver.capacity, rating: driver.rating },
+      update: { name: driver.name, status: driver.status, isOnDuty: driver.isOnDuty, vehicleLabel: driver.vehicleLabel, vehicleType: driver.vehicleType, capacity: driver.capacity, rating: driver.rating },
       create: { ...driver, organizationId: ids.organization },
     })
+  }
+
+  const configuredDriverPassword = process.env.SEED_DRIVER_PASSWORD?.trim()
+  if (configuredDriverPassword) {
+    const driverUser = driverSeedSchema.parse({
+      email: process.env.SEED_DRIVER_EMAIL,
+      displayName: process.env.SEED_DRIVER_NAME,
+      password: configuredDriverPassword,
+    })
+    const passwordHash = await hashPassword(driverUser.password)
+    await prisma.user.upsert({
+      where: { email: driverUser.email },
+      update: { displayName: driverUser.displayName, role: UserRole.DRIVER, isActive: true, passwordHash },
+      create: {
+        id: ids.driverUser,
+        organizationId: ids.organization,
+        email: driverUser.email,
+        displayName: driverUser.displayName,
+        role: UserRole.DRIVER,
+        passwordHash,
+      },
+    })
+    await prisma.driver.update({ where: { id: ids.driverA }, data: { userId: ids.driverUser } })
+  } else {
+    console.log('Development driver seed skipped: set SEED_DRIVER_PASSWORD in the ignored backend/.env file.')
   }
 
   const orders = [
@@ -169,6 +201,20 @@ async function seed() {
     },
   })
 
+  await prisma.assignment.upsert({
+    where: { id: ids.assignmentAssigned },
+    update: { driverId: ids.driverA, status: AssignmentStatus.APPROVED },
+    create: {
+      id: ids.assignmentAssigned,
+      organizationId: ids.organization,
+      orderId: ids.orderAssigned,
+      driverId: ids.driverA,
+      status: AssignmentStatus.APPROVED,
+      approvedByUserId: ids.dispatcher,
+      approvedAt: new Date('2026-10-28T09:45:00.000Z'),
+    },
+  })
+
   const events = [
     { id: ids.eventCreated, type: DeliveryEventType.ORDER_CREATED, fromStatus: null, toStatus: OrderStatus.UNASSIGNED, occurredAt: new Date('2026-10-28T09:12:00.000Z') },
     { id: ids.eventAssigned, type: DeliveryEventType.DRIVER_ASSIGNED, fromStatus: OrderStatus.UNASSIGNED, toStatus: OrderStatus.ASSIGNED, occurredAt: new Date('2026-10-28T09:15:00.000Z') },
@@ -182,6 +228,24 @@ async function seed() {
       create: { ...event, organizationId: ids.organization, orderId: ids.orderActive, assignmentId: ids.assignmentActive, actorUserId: ids.dispatcher },
     })
   }
+
+
+  await prisma.deliveryEvent.upsert({
+    where: { id: ids.eventOrderAssigned },
+    update: {},
+    create: {
+      id: ids.eventOrderAssigned,
+      organizationId: ids.organization,
+      orderId: ids.orderAssigned,
+      assignmentId: ids.assignmentAssigned,
+      actorUserId: ids.dispatcher,
+      type: DeliveryEventType.DRIVER_ASSIGNED,
+      fromStatus: OrderStatus.UNASSIGNED,
+      toStatus: OrderStatus.ASSIGNED,
+      note: 'Fictional assignment for the driver portal demonstration.',
+      occurredAt: new Date('2026-10-28T09:45:00.000Z'),
+    },
+  })
 
   await prisma.auditLog.upsert({
     where: { id: ids.auditSeed },

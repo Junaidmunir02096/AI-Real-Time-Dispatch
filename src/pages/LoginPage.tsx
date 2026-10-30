@@ -9,6 +9,7 @@ import { Input } from '../components/ui/Input'
 import { AuthApiError } from '../services/auth-service'
 
 const dashboardRoles = new Set(['ADMIN', 'DISPATCHER'])
+const destinationForRole = (role: string, requestedDestination?: unknown) => role === 'DRIVER' ? '/driver' : dashboardRoles.has(role) ? safeDestination(requestedDestination) : '/unauthorized'
 
 const safeDestination = (value: unknown) => typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/dashboard'
 
@@ -22,7 +23,7 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   if (status === 'authenticated' && user) {
-    return <Navigate replace to={dashboardRoles.has(user.role) ? '/dashboard' : '/unauthorized'} />
+    return <Navigate replace to={destinationForRole(user.role)} />
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -33,7 +34,7 @@ export function LoginPage() {
     try {
       const authenticatedUser = await login(email.trim(), password)
       const from = (location.state as { from?: unknown } | null)?.from
-      navigate(dashboardRoles.has(authenticatedUser.role) ? safeDestination(from) : '/unauthorized', { replace: true })
+      navigate(destinationForRole(authenticatedUser.role, from), { replace: true })
     } catch (loginError: unknown) {
       setError(loginError instanceof AuthApiError ? loginError.message : 'Unable to sign in. Please try again.')
     } finally {

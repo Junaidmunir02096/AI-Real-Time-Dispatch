@@ -25,6 +25,9 @@ export interface FleetDriver extends Driver {
   capacity: number
   deliveriesToday: number
   currentOrderId?: string
+  isOnDuty?: boolean
+  locationRecordedAt?: string | null
+  locationStatus?: 'online' | 'stale' | 'offline'
 }
 
 export interface Order {

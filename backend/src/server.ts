@@ -1,10 +1,14 @@
+import { createServer } from 'node:http'
 import { createApp } from './app.js'
 import { env } from './config/env.js'
 import { disconnectDatabase } from './database/prisma.js'
+import { closeRealtimeServer, createRealtimeServer, disconnectRealtimeClients } from './realtime/realtime-server.js'
 import { logger } from './utils/logger.js'
 
 const app = createApp()
-const server = app.listen(env.PORT, env.HOST, () => {
+const server = createServer(app)
+createRealtimeServer(server)
+server.listen(env.PORT, env.HOST, () => {
   logger.info('DispatchIQ API started', {
     environment: env.NODE_ENV,
     host: env.HOST,
@@ -19,6 +23,7 @@ const shutdown = (reason: string, exitCode: number) => {
   isShuttingDown = true
 
   logger.info('DispatchIQ API shutting down', { reason })
+  disconnectRealtimeClients()
 
   const forceShutdownTimer = setTimeout(() => {
     logger.error('Graceful shutdown timed out', undefined, { reason })
@@ -30,7 +35,7 @@ const shutdown = (reason: string, exitCode: number) => {
   server.close((error) => {
     clearTimeout(forceShutdownTimer)
 
-    void disconnectDatabase().finally(() => {
+    void Promise.all([closeRealtimeServer(), disconnectDatabase()]).finally(() => {
       if (error) {
         logger.error('HTTP server failed to close cleanly', error, { reason })
         process.exit(1)

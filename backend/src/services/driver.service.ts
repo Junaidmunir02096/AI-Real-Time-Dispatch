@@ -48,6 +48,7 @@ const toDriverDto = (driver: DriverRecord, deliveriesToday: number) => {
     initials: driver.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase(),
     status: driverStatusToApi[driver.status],
     isActive: driver.isActive,
+    isOnDuty: driver.isOnDuty,
     vehicleLabel: driver.vehicleLabel,
     vehicleType: driver.vehicleType,
     capacity: driver.capacity,

@@ -1,6 +1,6 @@
 import { prisma } from '../database/prisma.js'
 import { AppError } from '../errors/app-error.js'
-import { AssignmentStatus, DeliveryEventType, DriverStatus, OrderPriority, OrderStatus } from '../generated/prisma/enums.js'
+import { AssignmentStatus, DeliveryEventType, DriverStatus, OrderPriority, OrderStatus, UserRole } from '../generated/prisma/enums.js'
 import { createAuditLog } from '../repositories/audit.repository.js'
 import { countOtherActiveDriverAssignments, createDeliveryEvent, createOrderRecord, findActiveAssignment, findOrderById, listOrders, updateAssignmentStatus, updateDriverStatus, updateOrderRecord } from '../repositories/order.repository.js'
 import type { AuthenticationContext } from '../types/auth.js'
@@ -258,6 +258,9 @@ export async function transitionOrder(context: AuthenticationContext, orderId: s
     const assignment = await findActiveAssignment(transaction, orderId)
     if (!assignment) {
       throw new AppError({ code: 'ACTIVE_ASSIGNMENT_REQUIRED', message: 'An active assignment is required for this transition.', statusCode: 409 })
+    }
+    if (context.user.role === UserRole.DRIVER && (!context.user.driverId || assignment.driverId !== context.user.driverId)) {
+      throw new AppError({ code: 'DRIVER_ORDER_FORBIDDEN', message: 'This order is not assigned to the signed-in driver.', statusCode: 403 })
     }
 
     const occurredAt = new Date()

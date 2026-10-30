@@ -45,12 +45,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session?.csrfToken])
 
   const value = useMemo<AuthContextValue>(() => ({
+    csrfToken: session?.csrfToken ?? null,
     initializationError,
     login,
     logout,
     status,
     user: session?.user ?? null,
-  }), [initializationError, login, logout, session?.user, status])
+  }), [initializationError, login, logout, session?.csrfToken, session?.user, status])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

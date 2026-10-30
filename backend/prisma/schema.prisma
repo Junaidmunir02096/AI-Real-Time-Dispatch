@@ -138,6 +138,7 @@ model Driver {
   referenceCode     String            @map("reference_code") @db.VarChar(40)
   name              String            @db.VarChar(160)
   isActive          Boolean           @default(true) @map("is_active")
+  isOnDuty          Boolean           @default(false) @map("is_on_duty")
   status            DriverStatus      @default(OFFLINE)
   vehicleLabel      String            @map("vehicle_label") @db.VarChar(80)
   vehicleType       String            @map("vehicle_type") @db.VarChar(120)
@@ -157,6 +158,7 @@ model Driver {
   @@unique([organizationId, vehicleLabel])
   @@index([organizationId, status])
   @@index([organizationId, isActive, status])
+  @@index([organizationId, isOnDuty, status])
   @@map("drivers")
 }
 
