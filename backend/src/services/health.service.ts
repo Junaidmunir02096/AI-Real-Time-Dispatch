@@ -15,7 +15,18 @@ export interface HealthStatus {
   uptimeSeconds: number
 }
 
-export async function getHealthStatus(): Promise<HealthStatus> {
+const getUptime = () => Number(process.uptime().toFixed(2))
+
+export function getLivenessStatus() {
+  return {
+    service: 'dispatchiq-api' as const,
+    status: 'ok' as const,
+    timestamp: new Date().toISOString(),
+    uptimeSeconds: getUptime(),
+  }
+}
+
+export async function getReadinessStatus(): Promise<HealthStatus> {
   const startedAt = process.hrtime.bigint()
 
   try {
@@ -28,7 +39,7 @@ export async function getHealthStatus(): Promise<HealthStatus> {
       service: 'dispatchiq-api',
       status: 'ok',
       timestamp: new Date().toISOString(),
-      uptimeSeconds: Number(process.uptime().toFixed(2)),
+      uptimeSeconds: getUptime(),
     }
   } catch {
     return {
@@ -37,7 +48,9 @@ export async function getHealthStatus(): Promise<HealthStatus> {
       service: 'dispatchiq-api',
       status: 'degraded',
       timestamp: new Date().toISOString(),
-      uptimeSeconds: Number(process.uptime().toFixed(2)),
+      uptimeSeconds: getUptime(),
     }
   }
 }
+
+export const getHealthStatus = getReadinessStatus

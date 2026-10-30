@@ -1,6 +1,6 @@
 # DispatchIQ
 
-DispatchIQ includes a React + Vite + TypeScript operations frontend and an Express + PostgreSQL backend. Secure dashboard authentication and database-backed driver, order, and dashboard APIs are implemented. The operational UI remains mock-backed until a separate frontend data-integration phase.
+DispatchIQ includes a React + Vite + TypeScript operations frontend and an Express + PostgreSQL backend. Secure dashboard authentication, database-backed driver/order/dashboard APIs, driver portal operations, health/readiness probes, and an authenticated Socket.IO server are implemented. The operational UI remains partially mock-backed until the frontend data-integration phase is complete.
 
 Backend setup and database commands are documented in [`backend/README.md`](backend/README.md).
 
@@ -14,18 +14,18 @@ src/
     contracts.ts       Service interfaces and Socket event map
     api-contract.ts    REST endpoint and envelope definitions
     mock/              Active mock implementations
-    rest/              Future adapter factory; no network client is included
+    rest/              REST adapter and browser API client
   hooks/        Async resource state for loading, error, and empty UX
   pages/        Route-level orchestration and local UI interaction state
   components/   Reusable layout, domain, chart, and UI primitives
 ```
 
-`src/services/index.ts` is the single current composition point. It intentionally composes `appServices` from `mockServices`; nothing in the frontend creates a production API connection or Socket.IO client.
+`src/services/index.ts` is the single current composition point. Local development defaults to `mockServices`; production builds select the REST adapter and reject non-HTTPS API/Socket configuration. The live fleet feature also has an authenticated Socket.IO client.
 
 ## Data flow today
 
 1. A route requests data through `appServices`.
-2. `mockServices` returns deterministic data from `src/data`.
+2. Local development `mockServices` returns deterministic data from `src/data`; production builds use the REST adapter.
 3. `useServiceResource` exposes loading, error, and resolved states.
 4. Existing page interactions (filters, dialogs, forms, approvals, edits) remain local frontend state until mutations are connected to a real backend.
 
@@ -39,7 +39,7 @@ VITE_API_BASE_URL=http://localhost:3000/api/v1
 VITE_SOCKET_URL=http://localhost:3000
 ```
 
-The app currently stays mock-backed regardless of these values. This avoids accidentally making a fake or unauthenticated production connection. `VITE_API_BASE_URL` and `VITE_SOCKET_URL` are configuration placeholders for the future injected API and realtime clients.
+Local development may use the mock source. Production builds force `VITE_DATA_SOURCE=rest` and require HTTPS values for `VITE_API_BASE_URL` and `VITE_SOCKET_URL`; a failed real request is not silently replaced with mock data.
 
 ## Expected REST contract
 
@@ -49,25 +49,19 @@ Responses use the typed envelope below:
 type ApiEnvelope<T> = { data: T; meta?: { page: number; pageSize: number; total: number } }
 ```
 
-| Area | Endpoint | Method | Response model |
+| Area | Endpoint | Method | Purpose |
 | --- | --- | --- | --- |
-| Dashboard | `/dashboard/overview` | GET | `DashboardOverview` |
-| Drivers | `/drivers` | GET, POST | `FleetDriver[]`, `FleetDriver` |
-| Driver | `/drivers/:driverId` | PATCH | `FleetDriver` |
-| Orders | `/orders` | GET, POST | `OperationsOrder[]`, `OperationsOrder` |
-| Order | `/orders/:orderId` | PATCH | `OperationsOrder` |
-| Cancel order | `/orders/:orderId/cancel` | POST | `OperationsOrder` |
-| Pending queue | `/orders?status=unassigned` | GET | `DispatchOrder[]` |
-| Recommendation | `/orders/:orderId/recommendation` | GET | `DispatchRecommendation` |
-| Approve assignment | `/assignments` | POST | `Assignment` |
-| Fleet snapshot | `/tracking/fleet` | GET | `FleetSnapshot` |
-| Analytics | `/analytics/dispatch?range={7d\|30d}` | GET | `AnalyticsReport` |
-| Settings | `/settings` | GET | `WorkspaceSettings` |
-| Settings sections | `/settings/company`, `/settings/dispatch`, `/settings/notifications` | PUT | Matching settings model |
+| Authentication | `/auth/login`, `/auth/me`, `/auth/logout` | POST, GET, POST | Session lifecycle |
+| Health | `/health/live`, `/health/ready`, `/health` | GET | Liveness and database readiness |
+| Dashboard | `/dashboard/overview` | GET | Authorized operational overview |
+| Drivers | `/drivers`, `/drivers/:driverId...` | GET, POST, PATCH | Driver administration |
+| Orders | `/orders`, `/orders/:orderId...` | GET, POST, PATCH | Order lifecycle |
+| Fleet tracking | `/tracking/fleet` | GET | Authorized fleet snapshot |
+| Driver portal | `/driver/me`, `/driver/duty/...`, `/driver/location`, `/driver/orders...` | GET, POST | Driver's own operations |
 
 Request and response types, endpoint builders, and an injected-client adapter are in `src/services/contracts.ts`, `src/services/api-contract.ts`, and `src/services/rest/create-rest-services.ts`.
 
-## Future Socket.IO integration
+## Socket.IO integration
 
 `DispatchSocketEventMap` defines the payloads the future Socket.IO gateway should support:
 
@@ -77,15 +71,15 @@ Request and response types, endpoint builders, and an injected-client adapter ar
 - `order:updated`
 - `analytics:report.updated`
 
-The frontend deliberately exposes a transport-neutral `RealtimeGateway` interface. A future `SocketIoGateway` can implement that interface and update a query/cache layer or trigger service-resource refreshes without changing page components.
+The backend authenticates Socket.IO connections using the HttpOnly session cookie and derives organization/driver rooms from server-trusted identity. The live fleet service uses credentials, bounded reconnect attempts, and authoritative snapshot refreshes. The broader transport-neutral `RealtimeGateway` contract remains available for future service-resource reconciliation.
 
-## Backend work still required
+## Remaining integration work
 
-- Implement the Node.js API, authentication, authorization, validation, pagination, and persistence.
-- Implement a real `ApiClient` (fetch/HTTP library, auth headers, retry policy, and error normalization).
-- Compose `createRestServices(apiClient)` in `src/services/index.ts` only after the API is ready.
-- Implement the Socket.IO gateway and decide how event updates are cached and reconciled with optimistic mutations.
-- Replace local page mutation state with service mutations and server responses.
+- Complete the REST adapter's runtime response validation and CSRF-aware mutation integration.
+- Migrate remaining local page mutations and mock-backed analytics/settings views to durable backend contracts.
+- Add event envelopes/version cursors and a multi-instance Socket.IO adapter before horizontal scaling.
+- Complete frontend component/E2E/accessibility checks and mobile device verification.
+- Follow [`PHASE_15_DEPLOYMENT.md`](PHASE_15_DEPLOYMENT.md) for deployment, backup, HTTPS, health, and supervisor-demo gates.
 
 ## Development
 

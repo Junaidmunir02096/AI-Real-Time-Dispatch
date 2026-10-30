@@ -3,7 +3,7 @@ import { env } from '../config/env.js'
 
 const cookieOptions: CookieOptions = {
   httpOnly: true,
-  sameSite: 'lax',
+  sameSite: env.SESSION_COOKIE_SAME_SITE,
   secure: env.NODE_ENV === 'production',
   path: '/',
   maxAge: env.SESSION_TTL_HOURS * 60 * 60 * 1000,

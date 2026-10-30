@@ -2,13 +2,16 @@ import type { RequestHandler } from 'express'
 import { transitionOrder } from '../services/order.service.js'
 import {
   endDriverDuty,
+  acceptOwnAssignment as acceptDriverAssignment,
   getDriverOrder,
   getDriverOrders,
   getDriverPortal,
   recordDriverLocation,
+  rejectOwnAssignment as rejectDriverAssignment,
   startDriverDuty,
 } from '../services/driver-portal.service.js'
 import { broadcastDriverDuty, broadcastDriverLocation, broadcastOrderStatus } from '../realtime/realtime-server.js'
+import type { AuthenticationContext } from '../types/auth.js'
 import { getAuthenticationContext } from '../utils/authentication-context.js'
 import { sendSuccess } from '../utils/api-response.js'
 import { driverLocationBodySchema, driverOrderParamsSchema, driverOrderStatusBodySchema, driverAssignmentBodySchema } from '../validators/driver-portal.validators.js'
@@ -61,23 +64,25 @@ export const updateOwnOrderStatus: RequestHandler = async (request, response) =>
 }
 
 export const rejectOwnAssignment: RequestHandler = async (request, response) => {
-  const context = getAuthenticationContext(request) as AuthenticationContext
+  const context: AuthenticationContext = getAuthenticationContext(request)
   const { orderId } = driverOrderParamsSchema.parse(request.params)
-  const result = await rejectOwnAssignment(context, orderId, request.requestId)
+  const result = await rejectDriverAssignment(context, orderId, request.requestId)
   sendSuccess(request, response, result)
 }
 
 export const acceptOwnAssignment: RequestHandler = async (request, response) => {
-  const context = getAuthenticationContext(request) as AuthenticationContext
+  const context: AuthenticationContext = getAuthenticationContext(request)
   const { orderId } = driverOrderParamsSchema.parse(request.params)
   const input = driverAssignmentBodySchema.parse(request.body)
   const result = input.action === 'accept'
-    ? await acceptOwnAssignment(context, orderId, request.requestId)
-    : await rejectOwnAssignment(context, orderId, request.requestId)
-  broadcastDriverDuty(context.user.organization.id, {
-    driverId: context.user.driverId!,
-    isOnDuty: true,
-    status: input.action === 'accept' ? 'on_trip' : 'available',
-  })
+    ? await acceptDriverAssignment(context, orderId, request.requestId)
+    : await rejectDriverAssignment(context, orderId, request.requestId)
+  if (context.user.driverId) {
+    broadcastDriverDuty(context.user.organization.id, {
+      driverId: context.user.driverId,
+      isOnDuty: input.action === 'accept',
+      status: input.action === 'accept' ? 'on_trip' : 'available',
+    })
+  }
   sendSuccess(request, response, result)
 }

@@ -23,6 +23,7 @@ const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().trim().min(1).default('0.0.0.0'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   CORS_ORIGINS: z.string().default('http://localhost:5173').transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean)).refine((origins) => origins.length > 0 && origins.every(isHttpOrigin), 'CORS_ORIGINS must contain valid comma-separated HTTP(S) origins without trailing paths.'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
@@ -32,9 +33,29 @@ const environmentSchema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
   DATABASE_CONNECTION_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(5000),
   SESSION_COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('dispatchiq_session'),
+  SESSION_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100).default(5),
+}).superRefine((configuration, context) => {
+  if (configuration.NODE_ENV !== 'production') return
+
+  const insecureOrigins = configuration.CORS_ORIGINS.filter((origin) => !origin.startsWith('https://'))
+  if (insecureOrigins.length > 0) {
+    context.addIssue({
+      code: 'custom',
+      path: ['CORS_ORIGINS'],
+      message: 'Production CORS_ORIGINS must contain HTTPS origins only.',
+    })
+  }
+
+  if (configuration.SESSION_COOKIE_SAME_SITE === 'none' && !configuration.TRUST_PROXY) {
+    context.addIssue({
+      code: 'custom',
+      path: ['TRUST_PROXY'],
+      message: 'TRUST_PROXY=true is required when using a cross-site session cookie behind a TLS-terminating proxy.',
+    })
+  }
 })
 
 export type Environment = z.infer<typeof environmentSchema>

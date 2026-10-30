@@ -25,6 +25,25 @@ test('GET /api/v1/health returns a successful health response', async () => {
   assert.equal(response.headers['x-request-id'], response.body.requestId)
 })
 
+test('liveness does not require the database', async () => {
+  const response = await request(app)
+    .get('/api/v1/health/live')
+    .expect(200)
+
+  assert.equal(response.body.data.status, 'ok')
+  assert.equal(response.body.data.service, 'dispatchiq-api')
+  assert.equal(typeof response.body.data.uptimeSeconds, 'number')
+})
+
+test('readiness reports database availability', async () => {
+  const response = await request(app)
+    .get('/api/v1/health/ready')
+    .expect(200)
+
+  assert.equal(response.body.data.status, 'ok')
+  assert.equal(response.body.data.database.status, 'up')
+})
+
 test('health endpoint includes security headers', async () => {
   const response = await request(app).get('/api/v1/health').expect(200)
 

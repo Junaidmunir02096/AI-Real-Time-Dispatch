@@ -98,7 +98,14 @@ export const liveTrackingService = {
     return parseSnapshot(await browserApiRequest('/tracking/fleet'))
   },
   subscribe(onChange: () => void, onStatus: (status: LocationConnectionStatus) => void) {
-    const socket: Socket<ServerEvents> = io(environment.socketUrl, { withCredentials: true })
+    const socket: Socket<ServerEvents> = io(environment.socketUrl, {
+      withCredentials: true,
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 10_000,
+      timeout: 10_000,
+    })
     onStatus('connecting')
     socket.on('connect', () => onStatus('connected'))
     socket.on('disconnect', () => onStatus('disconnected'))

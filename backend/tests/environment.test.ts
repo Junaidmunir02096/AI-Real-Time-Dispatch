@@ -7,6 +7,7 @@ test('environment parser applies safe development defaults', () => {
 
   assert.equal(parsed.NODE_ENV, 'development')
   assert.equal(parsed.PORT, 3000)
+  assert.equal(parsed.TRUST_PROXY, false)
   assert.deepEqual(parsed.CORS_ORIGINS, ['http://localhost:5173'])
 })
 
@@ -20,4 +21,15 @@ test('environment parser rejects invalid ports and CORS origins', () => {
 test('environment parser requires a PostgreSQL connection URL', () => {
   assert.throws(() => parseEnvironment({}), /DATABASE_URL/)
   assert.throws(() => parseEnvironment({ DATABASE_URL: 'https://example.test/database' }), /DATABASE_URL/)
+})
+
+test('production environment requires HTTPS browser origins', () => {
+  assert.throws(
+    () => parseEnvironment({
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'http://localhost:5173',
+      DATABASE_URL: 'postgresql://dispatchiq:password@example.test/dispatchiq',
+    }),
+    /Production CORS_ORIGINS must contain HTTPS origins only/,
+  )
 })

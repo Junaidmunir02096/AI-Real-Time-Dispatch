@@ -300,6 +300,7 @@ export async function rejectOwnAssignment(context: AuthenticationContext, orderI
 
     const updatedAssignment = await transaction.assignment.findFirst({
       where: { id: assignment.id },
+      include: { order: true },
     })
 
     if (!updatedAssignment) throw new AppError({ code: 'ASSIGNMENT_NOT_FOUND', message: 'Assignment not found after update.', statusCode: 500 })
