@@ -12,6 +12,7 @@ import { InlineNotice } from '../components/ui/InlineNotice'
 import { EmptyState, ErrorState, PageLoadingSkeleton } from '../components/ui/States'
 import { useServiceResource } from '../hooks/useServiceResource'
 import { appServices, activeDataSource } from '../services'
+import type { CreateOrderInput } from '../services/contracts'
 import type { OperationsOrder, OrderStatus } from '../types/dispatch'
 
 type OrderFilter = OrderStatus | 'all'

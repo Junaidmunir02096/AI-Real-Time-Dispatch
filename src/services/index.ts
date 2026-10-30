@@ -1,4 +1,4 @@
-import { environment } from './config/environment'
+import { environment } from '../config/environment'
 import type { AppServices } from './contracts'
 import { mockServices } from './mock/mock-services'
 import { createRestServices } from './rest/create-rest-services'

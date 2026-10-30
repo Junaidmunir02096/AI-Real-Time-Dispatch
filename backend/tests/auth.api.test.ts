@@ -70,8 +70,11 @@ test('admin login persists across requests and logout requires CSRF then invalid
   assert.notEqual(admin.passwordHash, adminPassword)
   assert.match(admin.passwordHash ?? '', /^\$argon2id\$/)
 
-  const storedSession = await prisma.session.findFirstOrThrow({ where: { userId: admin.id, revokedAt: null } })
   const rawCookieToken = getCookiePair(loginResponse).split('=')[1]
+  const storedSession = await prisma.session.findUniqueOrThrow({
+    where: { tokenHash: hashSessionToken(rawCookieToken) },
+  })
+  assert.equal(storedSession.userId, admin.id)
   assert.notEqual(storedSession.tokenHash, rawCookieToken)
 
   const refreshResponse = await agent.get('/api/v1/auth/me').expect(200)
