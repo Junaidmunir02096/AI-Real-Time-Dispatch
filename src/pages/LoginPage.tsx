@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { LockKeyhole, Mail } from 'lucide-react'
+import { Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { Button } from '../components/ui/Button'
@@ -19,6 +19,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -56,7 +57,27 @@ export function LoginPage() {
         <form className="mt-7 grid gap-4" onSubmit={handleSubmit}>
           {(error || initializationError) && <InlineNotice tone="danger">{error ?? initializationError}</InlineNotice>}
           <Input label="Email address" name="email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} startAdornment={<Mail size={16} aria-hidden="true" />} />
-          <Input label="Password" name="password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} startAdornment={<LockKeyhole size={16} aria-hidden="true" />} />
+          <Input
+            label="Password"
+            name="password"
+            type={isPasswordVisible ? 'text' : 'password'}
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            startAdornment={<LockKeyhole size={16} aria-hidden="true" />}
+            endAdornment={
+              <button
+                type="button"
+                className="grid size-8 shrink-0 place-items-center rounded-control text-text-secondary transition-colors hover:bg-surface-canvas hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
+                title={isPasswordVisible ? 'Hide password' : 'Show password'}
+                onClick={() => setIsPasswordVisible((visible) => !visible)}
+              >
+                {isPasswordVisible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+              </button>
+            }
+          />
           <Button type="submit" className="mt-2 w-full" isLoading={isSubmitting}>Sign in</Button>
         </form>
         <p className="mt-5 text-center text-[11px] leading-relaxed text-text-secondary">Authentication uses a secure server-side session. Credentials are never stored in the browser.</p>

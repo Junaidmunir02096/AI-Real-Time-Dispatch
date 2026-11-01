@@ -197,16 +197,16 @@ export const mockServices: AppServices = {
     async savePreference(type: NotificationType, enabled: boolean) { return [{ type, enabled }] },
   },
   imports: {
-    async preview(_fileName: string, csv: string): Promise<ImportPreview> {
+    async preview(_csrfToken: string, _fileName: string, csv: string): Promise<ImportPreview> {
       const rows = csv.trim().split(/\r?\n/).slice(1).filter(Boolean)
-      return { jobId: 'mock-import-job', fileSha256: 'mock-file-hash', totalRows: rows.length, validRows: rows.length, invalidRows: 0, duplicateRows: 0, errors: [], preview: rows.slice(0, 100).map((row) => ({ reference_code: row.split(',')[0] ?? '', customer_name: row.split(',')[2] ?? '' })) }
+      return { jobId: 'mock-import-job', fileSha256: 'mock-file-hash', totalRows: rows.length, validRows: rows.length, invalidRows: 0, duplicateRows: 0, errors: [], duplicates: [], preview: rows.slice(0, 100).map((row) => ({ referenceCode: row.split(',')[0] ?? '', customerName: row.split(',')[2] ?? '', duplicate: false })) }
     },
-    async confirm(_jobId: string, _csv: string, _csvSha256: string, _duplicatePolicy: 'skip' | 'abort') { return { jobId: 'mock-import-job', importedRows: 1, skippedRows: 0, rejectedRows: 0, totalRows: 1 } },
+    async confirm(_csrfToken: string, _jobId: string, _csv: string, _csvSha256: string, _duplicatePolicy: 'skip' | 'abort') { return { jobId: 'mock-import-job', importedRows: 1, skippedRows: 0, rejectedRows: 0, totalRows: 1 } },
     async history(): Promise<readonly ImportHistoryItem[]> { return [] },
     async template() { return 'reference_code,external_reference,customer_name,pickup_label,dropoff_label,priority,estimated_delivery_minutes,promised_delivery_at\r\n' },
   },
   reports: {
-    async getOperational(): Promise<OperationalReport> { return { window: { from: null, to: null }, summary: { totalOrders: 0, completedDeliveries: 0, failedDeliveries: 0, averageDeliveryDurationMinutes: null, onTimeDeliveryPercentage: null, exceptionCount: 0 }, driverPerformance: [] } },
+    async getOperational(query = {}): Promise<OperationalReport> { return { window: { from: query.from ?? null, to: query.to ?? null, period: query.period ?? 'daily' }, summary: { totalOrders: 0, completedDeliveries: 0, failedDeliveries: 0, averageDeliveryDurationMinutes: null, onTimeDeliveryPercentage: null, onTimeEvaluatedDeliveries: 0, exceptionCount: 0 }, periodPerformance: [], driverPerformance: [], dispatchStatistics: { recommendations: 0, approvals: 0, rejections: 0, overrides: 0, assignments: 0, completedAssignments: 0, rejectedAssignments: 0, averagePickupEtaMinutes: null }, delayAndExceptions: { delayedDeliveries: 0, averageDelayMinutes: null, exceptionCount: 0, reasons: [] } } },
     async exportOperational() { return 'reference_code,customer_name,status\r\n' },
   },
   tracking: {

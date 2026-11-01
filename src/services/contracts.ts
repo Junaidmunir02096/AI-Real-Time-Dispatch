@@ -63,15 +63,15 @@ export interface NotificationService {
 }
 
 export interface ImportService {
-  preview(fileName: string, csv: string): Promise<ImportPreview>
-  confirm(jobId: string, csv: string, csvSha256: string, duplicatePolicy: 'skip' | 'abort'): Promise<{ jobId: string; importedRows: number; skippedRows: number; rejectedRows: number; totalRows: number }>
+  preview(csrfToken: string, fileName: string, csv: string): Promise<ImportPreview>
+  confirm(csrfToken: string, jobId: string, csv: string, csvSha256: string, duplicatePolicy: 'skip' | 'abort'): Promise<{ jobId: string; importedRows: number; skippedRows: number; rejectedRows: number; totalRows: number }>
   history(): Promise<readonly ImportHistoryItem[]>
   template(): Promise<string>
 }
 
 export interface ReportService {
-  getOperational(): Promise<OperationalReport>
-  exportOperational(): Promise<string>
+  getOperational(query?: { from?: string; to?: string; period?: 'daily' | 'weekly' }): Promise<OperationalReport>
+  exportOperational(query?: { from?: string; to?: string; period?: 'daily' | 'weekly' }): Promise<string>
 }
 
 export interface AutomationService {

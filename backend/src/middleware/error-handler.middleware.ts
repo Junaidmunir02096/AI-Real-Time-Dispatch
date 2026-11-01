@@ -18,6 +18,8 @@ const isMalformedJsonError = (error: unknown) => {
   return candidate.status === 400 && candidate.body !== undefined
 }
 
+const isPayloadTooLargeError = (error: unknown) => typeof error === 'object' && error !== null && 'type' in error && error.type === 'entity.too.large'
+
 const normalizeError = (error: unknown): NormalizedError => {
   if (error instanceof AppError) {
     return {
@@ -42,6 +44,15 @@ const normalizeError = (error: unknown): NormalizedError => {
       code: 'INVALID_JSON',
       message: 'The request body contains invalid JSON.',
       statusCode: 400,
+    }
+  }
+
+
+  if (isPayloadTooLargeError(error)) {
+    return {
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'The uploaded file exceeds the allowed size.',
+      statusCode: 413,
     }
   }
 

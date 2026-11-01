@@ -44,8 +44,8 @@ export function createRestServices(client: ApiClient): AppServices {
       decide: (incidentId: string, recommendationId: string, decision: 'approve' | 'reject') => requestData<OperationalIncident>(client, { method: 'POST', path: apiEndpoints.incidentDecision(incidentId, recommendationId), body: { decision } }),
     },
     imports: {
-      preview: (fileName: string, csv: string) => requestData<ImportPreview>(client, { method: 'POST', path: apiEndpoints.importPreview, body: { fileName, csv } }),
-      confirm: (jobId: string, csv: string, csvSha256: string, duplicatePolicy: 'skip' | 'abort') => requestData<{ jobId: string; importedRows: number; skippedRows: number; rejectedRows: number; totalRows: number }>(client, { method: 'POST', path: apiEndpoints.importConfirm(jobId), body: { csv, csvSha256, duplicatePolicy } }),
+      preview: (csrfToken: string, fileName: string, csv: string) => requestData<ImportPreview>(client, { method: 'POST', path: apiEndpoints.importPreview, headers: { 'X-CSRF-Token': csrfToken }, body: { fileName, csv } }),
+      confirm: (csrfToken: string, jobId: string, csv: string, csvSha256: string, duplicatePolicy: 'skip' | 'abort') => requestData<{ jobId: string; importedRows: number; skippedRows: number; rejectedRows: number; totalRows: number }>(client, { method: 'POST', path: apiEndpoints.importConfirm(jobId), headers: { 'X-CSRF-Token': csrfToken }, body: { csv, csvSha256, duplicatePolicy } }),
       history: () => requestData<readonly ImportHistoryItem[]>(client, { method: 'GET', path: apiEndpoints.importHistory }),
       template: () => requestData<string>(client, { method: 'GET', path: apiEndpoints.importTemplate }),
     },
@@ -56,8 +56,8 @@ export function createRestServices(client: ApiClient): AppServices {
       savePreference: (type: NotificationType, enabled: boolean) => requestData<readonly { type: NotificationType; enabled: boolean }[]>(client, { method: 'PATCH', path: apiEndpoints.notificationPreferences, body: { type, enabled } }),
     },
     reports: {
-      getOperational: () => requestData<OperationalReport>(client, { method: 'GET', path: apiEndpoints.operationalReport }),
-      exportOperational: () => requestData<string>(client, { method: 'GET', path: apiEndpoints.operationalReportExport }),
+      getOperational: (query = {}) => { const search = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string')); const suffix = search.size ? `?${search}` : ''; return requestData<OperationalReport>(client, { method: 'GET', path: apiEndpoints.operationalReport(suffix) }) },
+      exportOperational: (query = {}) => { const search = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string')); const suffix = search.size ? `?${search}` : ''; return requestData<string>(client, { method: 'GET', path: apiEndpoints.operationalReportExport(suffix) }) },
     },
     orders: {
       cancel: (orderId: string) => requestData<OperationsOrder>(client, { method: 'POST', path: apiEndpoints.orderCancellation(orderId) }),

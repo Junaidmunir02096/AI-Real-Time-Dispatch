@@ -13,6 +13,7 @@ export interface ApiPageMeta {
 
 export interface ApiRequest {
   body?: unknown
+  headers?: Readonly<Record<string, string>>
   method: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT'
   path: string
 }
@@ -52,8 +53,8 @@ export const apiEndpoints = {
   importHistory: '/order-imports/history',
   importTemplate: '/order-imports/template',
   importConfirm: (jobId: string) => `/order-imports/${jobId}/confirm`,
-  operationalReport: '/reports/operational',
-  operationalReportExport: '/reports/operational/export',
+  operationalReport: (query = '') => `/reports/operational${query}`,
+  operationalReportExport: (query = '') => `/reports/operational/export${query}`,
   automations: '/automations',
   automationPolicy: (workflow: string) => `/automations/${workflow}`,
   automationPause: (workflow: string) => `/automations/${workflow}/pause`,

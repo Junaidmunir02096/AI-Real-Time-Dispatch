@@ -185,7 +185,8 @@ export interface ImportPreview {
   invalidRows: number
   duplicateRows: number
   errors: readonly { line: number; errors: readonly string[] }[]
-  preview: readonly Record<string, string | number | null>[]
+  duplicates: readonly { line: number; referenceCode: string; externalReference: string | null; reason: 'duplicate_in_file' | 'existing_order' }[]
+  preview: readonly Record<string, string | number | boolean | null>[]
 }
 
 export interface ImportHistoryItem {
@@ -194,6 +195,9 @@ export interface ImportHistoryItem {
   status: string
   duplicatePolicy: string | null
   totalRows: number
+  validRows: number
+  invalidRows: number
+  duplicateRows: number
   importedRows: number
   skippedRows: number
   rejectedRows: number
@@ -202,16 +206,24 @@ export interface ImportHistoryItem {
 }
 
 export interface OperationalReport {
-  window: { from: string | null; to: string | null }
+  window: { from: string | null; to: string | null; period: 'daily' | 'weekly' }
   summary: {
     totalOrders: number
     completedDeliveries: number
     failedDeliveries: number
     averageDeliveryDurationMinutes: number | null
     onTimeDeliveryPercentage: number | null
+    onTimeEvaluatedDeliveries: number
     exceptionCount: number
   }
-
+  periodPerformance: readonly {
+    periodStart: string
+    totalOrders: number
+    completedDeliveries: number
+    failedDeliveries: number
+    averageDeliveryDurationMinutes: number | null
+    onTimeDeliveryPercentage: number | null
+  }[]
   driverPerformance: readonly {
     driverId: string
     name: string
@@ -219,8 +231,26 @@ export interface OperationalReport {
     assigned: number
     completed: number
     failed: number
+    rejected: number
+    completionRate: number | null
     averageDeliveryDurationMinutes: number | null
   }[]
+  dispatchStatistics: {
+    recommendations: number
+    approvals: number
+    rejections: number
+    overrides: number
+    assignments: number
+    completedAssignments: number
+    rejectedAssignments: number
+    averagePickupEtaMinutes: number | null
+  }
+  delayAndExceptions: {
+    delayedDeliveries: number
+    averageDelayMinutes: number | null
+    exceptionCount: number
+    reasons: readonly { reason: string; count: number }[]
+  }
 }
 
 export type AutomationMode = 'disabled' | 'recommend' | 'auto'
