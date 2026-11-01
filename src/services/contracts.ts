@@ -2,6 +2,7 @@ import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, Auto
 
 export interface CreateDriverInput {
   capacity: number
+  email: string
   name: string
   status: FleetDriver['status']
   vehicleLabel: string
@@ -26,7 +27,7 @@ export interface AssignmentApprovalInput {
 }
 
 export interface DriverService {
-  create(input: CreateDriverInput): Promise<FleetDriver>
+  create(input: CreateDriverInput): Promise<FleetDriver & { invitationToken?: string; invitationExpiresAt?: string }>
   list(): Promise<readonly FleetDriver[]>
   update(driverId: string, input: UpdateDriverInput): Promise<FleetDriver>
 }

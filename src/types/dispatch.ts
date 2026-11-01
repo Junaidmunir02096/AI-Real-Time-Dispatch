@@ -40,6 +40,9 @@ export interface Driver {
 }
 
 export interface FleetDriver extends Driver {
+  version?: number
+  accountEmail?: string
+  accountStatus?: 'invited' | 'active'
   vehicleLabel: string
   vehicleType: string
   capacity: number

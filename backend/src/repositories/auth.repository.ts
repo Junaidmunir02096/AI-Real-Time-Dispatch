@@ -10,6 +10,12 @@ export function findUserForAuthentication(email: string) {
   })
 }
 
+export function findUserByInvitationTokenHash(invitationTokenHash: string) {
+  return prisma.user.findFirst({
+    where: { invitationTokenHash, invitationExpiresAt: { gt: new Date() }, isActive: true, passwordHash: null },
+  })
+}
+
 export function findSessionByTokenHash(tokenHash: string) {
   return prisma.session.findUnique({
     where: { tokenHash },

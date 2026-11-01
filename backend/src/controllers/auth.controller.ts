@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express'
-import { loginBodySchema } from '../validators/auth.validators.js'
-import { login, logout } from '../services/auth.service.js'
+import { acceptInvitationBodySchema, loginBodySchema } from '../validators/auth.validators.js'
+import { acceptInvitation, login, logout } from '../services/auth.service.js'
 import { clearSessionCookie, getSessionCookie, setSessionCookie } from '../utils/session-cookie.js'
 import { sendSuccess } from '../utils/api-response.js'
 import { getAuthenticationContext } from '../utils/authentication-context.js'
@@ -26,4 +26,9 @@ export const logoutUser: RequestHandler = async (request, response) => {
   await logout(context, request.requestId)
   clearSessionCookie(response)
   sendSuccess(request, response, { message: 'Logged out successfully.' })
+}
+
+export const acceptInvitationUser: RequestHandler = async (request, response) => {
+  const input = acceptInvitationBodySchema.parse(request.body)
+  sendSuccess(request, response, await acceptInvitation(input, request.requestId))
 }

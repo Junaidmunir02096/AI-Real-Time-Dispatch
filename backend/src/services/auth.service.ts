@@ -1,11 +1,12 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { env } from '../config/env.js'
+import { prisma } from '../database/prisma.js'
 import { AppError } from '../errors/app-error.js'
-import { createSessionWithAudit, findSessionByTokenHash, findUserForAuthentication, revokeSessionByTokenHash, revokeSessionWithAudit, touchSession } from '../repositories/auth.repository.js'
+import { createSessionWithAudit, findSessionByTokenHash, findUserByInvitationTokenHash, findUserForAuthentication, revokeSessionByTokenHash, revokeSessionWithAudit, touchSession } from '../repositories/auth.repository.js'
 import { hashPassword, verifyPassword } from '../security/password.js'
 import { generateCsrfToken, generateSessionToken, hashSessionToken } from '../security/session-token.js'
 import type { AuthenticatedUser, AuthenticationContext } from '../types/auth.js'
-import type { LoginInput } from '../validators/auth.validators.js'
+import type { AcceptInvitationInput, LoginInput } from '../validators/auth.validators.js'
 
 const dummyPasswordHash = hashPassword(randomBytes(32).toString('base64url'))
 
@@ -98,4 +99,30 @@ export function logout(context: AuthenticationContext, requestId: string) {
     context.user.organization.id,
     requestId,
   )
+}
+
+export async function acceptInvitation(input: AcceptInvitationInput, requestId: string) {
+  const tokenHash = createHash('sha256').update(input.token).digest('hex')
+  const user = await findUserByInvitationTokenHash(tokenHash)
+  if (!user) throw new AppError({ code: 'INVITATION_INVALID', message: 'This invitation is invalid or has expired.', statusCode: 400 })
+
+  const passwordHash = await hashPassword(input.password)
+  await prisma.$transaction(async (transaction) => {
+    const claimed = await transaction.user.updateMany({
+      where: { id: user.id, invitationTokenHash: tokenHash, invitationExpiresAt: { gt: new Date() }, passwordHash: null },
+      data: { passwordHash, invitationTokenHash: null, invitationExpiresAt: null },
+    })
+    if (claimed.count !== 1) throw new AppError({ code: 'INVITATION_INVALID', message: 'This invitation is invalid or has expired.', statusCode: 400 })
+    await transaction.auditLog.create({
+      data: {
+        organizationId: user.organizationId,
+        actorUserId: user.id,
+        action: 'auth.invitation.accepted',
+        entityType: 'user',
+        entityId: user.id,
+        requestId,
+      },
+    })
+  })
+  return { email: user.email }
 }

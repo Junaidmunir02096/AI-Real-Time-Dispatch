@@ -50,6 +50,7 @@ Version numbers describe the currently installed package manifest and may evolve
 - Argon2id password hashing, opaque PostgreSQL sessions, HttpOnly cookies, CSRF protection, login throttling, and ADMIN/DISPATCHER/DRIVER authorization foundations.
 - React login and access-denied screens, in-memory authentication state, refresh restoration, protected dashboard routes, and logout.
 - Authenticated PostgreSQL-backed APIs for driver CRUD/activation, order CRUD/cancellation/status history, and dashboard metrics, including pagination, filtering, sorting, optimistic versions, audit logs, and legal state validation.
+- Database-backed driver onboarding: admins create a driver profile with a unique email, receive a one-time expiring invitation link, and drivers set their own password before entering the driver portal.
 
 ### Current data flow
 
@@ -106,7 +107,7 @@ Planned choices require an approved architecture phase and may change after feas
 - Backend API/repository tests exist; frontend component/E2E tests and coverage tooling do not.
 - No Figma source, Figma URL, exported design specification, or comparison screenshots were found. The working frontend is the current visual reference until design evidence is supplied.
 - The map is simulated and uses UI percentages rather than latitude/longitude rendering.
-- Mutation behavior is split between service definitions and page-local implementations, which must be unified during API migration.
+- Most operational pages still use mock services, but the Drivers directory and driver onboarding flow are connected to PostgreSQL and survive browser refresh.
 - Repeated hard-coded timestamps/date labels and zero coordinates are demo fixtures, not live data.
 - No frontend error boundary, protected routes, session lifecycle, or server-state cache is implemented.
 - API and Socket environment values can be configured even though no real clients consume them; UI and docs must not imply connectivity.
