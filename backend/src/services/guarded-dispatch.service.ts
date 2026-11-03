@@ -5,6 +5,8 @@ import { createAuditLog } from '../repositories/audit.repository.js'
 import { evaluateGuardedDispatch } from './guarded-dispatch-engine.js'
 import type { AuthenticationContext } from '../types/auth.js'
 import { hasPrismaErrorCode } from '../utils/prisma-error.js'
+import { createAndPublishNotification, NotificationType } from './notification.service.js'
+import { broadcastOrderStatus } from '../realtime/realtime-server.js'
 
 const policyDefaults = { maxPickupEtaMinutes: 45, maxActiveOrders: 3, locationFreshnessSeconds: 300 }
 
@@ -45,26 +47,30 @@ export async function previewGuardedAssignment(context: AuthenticationContext, o
   return result
 }
 
-export async function runGuardedAssignment(context: AuthenticationContext, orderId: string, dryRun: boolean, requestId: string) {
+export async function runGuardedAssignment(context: AuthenticationContext, orderId: string, dryRun: boolean, requestId: string, requireAutomaticPolicy = true) {
   if (dryRun) return previewGuardedAssignment(context, orderId, requestId)
   const organizationId = context.user.organization.id
   try {
-    return await prisma.$transaction(async (transaction) => {
+    const committed = await prisma.$transaction(async (transaction) => {
       const current = await transaction.order.findFirst({ where: { id: orderId, organizationId }, select: { id: true, referenceCode: true, status: true, priority: true, pickupLatitude: true, pickupLongitude: true, promisedDeliveryAt: true, estimatedDeliveryMinutes: true, version: true, assignments: { where: { status: { in: [AssignmentStatus.APPROVED, AssignmentStatus.ACTIVE] } }, select: { id: true } } } })
       if (!current) throw new AppError({ code: 'ORDER_NOT_FOUND', message: 'Order was not found.', statusCode: 404 })
       if (current.status !== OrderStatus.UNASSIGNED || current.assignments.length > 0) throw new AppError({ code: 'DISPATCH_ORDER_NOT_ELIGIBLE', message: 'Only an unassigned order without an active assignment can be auto-assigned.', statusCode: 409 })
       const policy = await transaction.automationPolicy.findUnique({ where: { organizationId_workflow: { organizationId, workflow: AutomationWorkflowKey.SAFE_AUTOMATIC_ORDER_ASSIGNMENT } } })
-      if (!policy || policy.mode !== AutomationMode.AUTO || policy.isPaused) throw new AppError({ code: 'DISPATCH_AUTO_DISABLED', message: 'Guarded automatic assignment is not enabled.', statusCode: 409 })
-      const drivers = await transaction.driver.findMany({ where: { organizationId, isActive: true }, select: { id: true, name: true, status: true, isActive: true, isOnDuty: true, capacity: true, currentLocation: { select: { latitude: true, longitude: true, recordedAt: true } }, assignments: { where: { status: { in: [AssignmentStatus.APPROVED, AssignmentStatus.ACTIVE] } }, select: { id: true } } } })
+      if (requireAutomaticPolicy && (!policy || policy.mode !== AutomationMode.AUTO || policy.isPaused)) throw new AppError({ code: 'DISPATCH_AUTO_DISABLED', message: 'Guarded automatic assignment is not enabled.', statusCode: 409 })
+      const drivers = await transaction.driver.findMany({ where: { organizationId, isActive: true }, select: { id: true, name: true, userId: true, status: true, isActive: true, isOnDuty: true, capacity: true, currentLocation: { select: { latitude: true, longitude: true, recordedAt: true } }, assignments: { where: { status: { in: [AssignmentStatus.APPROVED, AssignmentStatus.ACTIVE] } }, select: { id: true } } } })
       const evaluation = evaluateGuardedDispatch({
         orderId: current.id, referenceCode: current.referenceCode, priority: current.priority.toLowerCase() as 'normal' | 'high' | 'urgent',
         pickupLatitude: current.pickupLatitude === null ? null : Number(current.pickupLatitude), pickupLongitude: current.pickupLongitude === null ? null : Number(current.pickupLongitude),
         promisedDeliveryAt: current.promisedDeliveryAt, estimatedDeliveryMinutes: current.estimatedDeliveryMinutes,
-      }, drivers.map((driver) => ({ driverId: driver.id, name: driver.name, status: driver.status.toLowerCase(), isActive: driver.isActive, isOnDuty: driver.isOnDuty, capacity: driver.capacity, activeOrderCount: driver.assignments.length, locationLatitude: driver.currentLocation ? Number(driver.currentLocation.latitude) : null, locationLongitude: driver.currentLocation ? Number(driver.currentLocation.longitude) : null, locationRecordedAt: driver.currentLocation?.recordedAt ?? null })), { maxPickupEtaMinutes: policy.maxPickupEtaMinutes, maxActiveOrders: policy.maxActiveOrders, locationFreshnessSeconds: policy.locationFreshnessSeconds }, new Date())
+      }, drivers.map((driver) => ({ driverId: driver.id, name: driver.name, status: driver.status.toLowerCase(), isActive: driver.isActive, isOnDuty: driver.isOnDuty, capacity: driver.capacity, activeOrderCount: driver.assignments.length, locationLatitude: driver.currentLocation ? Number(driver.currentLocation.latitude) : null, locationLongitude: driver.currentLocation ? Number(driver.currentLocation.longitude) : null, locationRecordedAt: driver.currentLocation?.recordedAt ?? null })), {
+        maxPickupEtaMinutes: policy?.maxPickupEtaMinutes ?? policyDefaults.maxPickupEtaMinutes,
+        maxActiveOrders: policy?.maxActiveOrders ?? policyDefaults.maxActiveOrders,
+        locationFreshnessSeconds: policy?.locationFreshnessSeconds ?? policyDefaults.locationFreshnessSeconds,
+      }, new Date())
       const candidate = evaluation.candidates[0]
       if (!evaluation.eligible || !candidate) {
         await createAuditLog(transaction, { organizationId, actorUserId: context.user.id, action: 'dispatch.guarded.escalated', entityType: 'order', entityId: orderId, requestId, details: { reason: evaluation.reason } })
-        return toResult(orderId, false, evaluation, null)
+        return { result: toResult(orderId, false, evaluation, null), notificationTarget: null, committedOrderVersion: null }
       }
       const updatedOrder = await transaction.order.updateMany({ where: { id: orderId, organizationId, status: OrderStatus.UNASSIGNED, version: current.version }, data: { status: OrderStatus.ASSIGNED, version: { increment: 1 } } })
       if (updatedOrder.count !== 1) throw new AppError({ code: 'DISPATCH_CONFLICT', message: 'Order changed during guarded assignment. Refresh and retry.', statusCode: 409 })
@@ -72,10 +78,29 @@ export async function runGuardedAssignment(context: AuthenticationContext, order
       const assignment = await transaction.assignment.create({ data: { organizationId, orderId, driverId: candidate.driverId, dispatchDecisionId: decision.id, status: AssignmentStatus.APPROVED, pickupEtaMinutes: candidate.pickupEtaMinutes } })
       await transaction.deliveryEvent.create({ data: { organizationId, orderId, assignmentId: assignment.id, type: DeliveryEventType.DRIVER_ASSIGNED, toStatus: OrderStatus.ASSIGNED, occurredAt: new Date(), metadata: { policyVersion: 'guarded-auto-v1', reason: evaluation.reason } } })
       await createAuditLog(transaction, { organizationId, actorUserId: context.user.id, action: 'dispatch.guarded.assigned', entityType: 'assignment', entityId: assignment.id, requestId, details: { orderId, driverId: candidate.driverId, pickupEtaMinutes: candidate.pickupEtaMinutes } })
-      return toResult(orderId, false, evaluation, { id: assignment.id, driverId: candidate.driverId, driverName: candidate.driverName, pickupEtaMinutes: candidate.pickupEtaMinutes })
+      const assignedDriver = drivers.find((driver) => driver.id === candidate.driverId)
+      return {
+        result: toResult(orderId, false, evaluation, { id: assignment.id, driverId: candidate.driverId, driverName: candidate.driverName, pickupEtaMinutes: candidate.pickupEtaMinutes }),
+        notificationTarget: assignedDriver?.userId ? { userId: assignedDriver.userId, referenceCode: current.referenceCode } : null,
+        committedOrderVersion: current.version + 1,
+      }
     }, { isolationLevel: 'Serializable', maxWait: 5000, timeout: 10000 })
+    if (committed.result.assigned && committed.notificationTarget && committed.committedOrderVersion !== null) {
+      await createAndPublishNotification({
+        dedupeKey: `order-assigned:${orderId}:${committed.committedOrderVersion}`,
+        message: `Order ${committed.notificationTarget.referenceCode} has been assigned to you.`,
+        organizationId,
+        recipientUserId: committed.notificationTarget.userId,
+        resourceId: orderId,
+        resourceType: 'order',
+        title: 'New order assigned',
+        type: NotificationType.ORDER_ASSIGNED,
+      })
+      broadcastOrderStatus(organizationId, { orderId, status: OrderStatus.ASSIGNED.toLowerCase(), version: committed.committedOrderVersion })
+    }
+    return committed.result
   } catch (error) {
-    if (hasPrismaErrorCode(error, 'P2002') || hasPrismaErrorCode(error, 'P2034')) throw new AppError({ code: 'DISPATCH_CONFLICT', message: 'Another dispatch operation won the assignment race. Refresh and retry.', statusCode: 409 })
+    if (hasPrismaErrorCode(error, 'P2002') || hasPrismaErrorCode(error, 'P2028') || hasPrismaErrorCode(error, 'P2034')) throw new AppError({ code: 'DISPATCH_CONFLICT', message: 'Another dispatch operation won the assignment race. Refresh and retry.', statusCode: 409 })
     throw error
   }
 }

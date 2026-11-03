@@ -328,10 +328,23 @@ export interface DashboardDispatchRecommendation {
 }
 
 export interface DashboardOverview {
-  dispatchRecommendation: DashboardDispatchRecommendation
+  dispatchRecommendation?: DashboardDispatchRecommendation
   fleetMarkers: readonly FleetMapMarker[]
   metrics: readonly DashboardMetric[]
   recentDeliveries: readonly RecentDelivery[]
+}
+
+export interface DashboardMetrics {
+  totalDrivers: number
+  availableDrivers: number
+  activeDeliveries: number
+  completedDeliveries: number
+  pendingRequests: number
+  onTime: {
+    evaluatedDeliveries: number
+    onTimeDeliveries: number
+    rate: number | null
+  }
 }
 
 export interface RecentDelivery {
@@ -346,10 +359,12 @@ export interface RecentDelivery {
 
 export interface DispatchOrder extends Order {
   customerName: string
+  referenceCode?: string
   requestedLabel: string
 }
 
 export interface OperationsOrder extends DispatchOrder {
+  version: number
   assignedDriverName?: string
   deliveryProof?: {
     completedAt: string
@@ -376,6 +391,7 @@ export interface DispatchRecommendation {
   compatibilityScore: number
   pickupEtaMinutes: number
   factors: readonly AssignmentReason[]
+  heuristicScore?: number
 }
 
 export interface FleetSnapshot {

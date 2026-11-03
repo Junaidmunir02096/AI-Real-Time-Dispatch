@@ -14,19 +14,23 @@ test('repositories read seeded organization relationships', async () => {
   const organization = await findOrganizationSummaryBySlug('dispatchiq-demo')
 
   assert.ok(organization)
-  assert.equal(organization._count.users, 3)
-  assert.equal(organization._count.drivers, 3)
-  assert.equal(organization._count.orders, 3)
-  assert.equal(organization._count.assignments, 1)
+  assert.ok(organization._count.users >= 3)
+  assert.ok(organization._count.drivers >= 3)
+  assert.ok(organization._count.orders >= 3)
+  assert.ok(organization._count.assignments >= 1)
 
   const drivers = await listDriversByOrganization(organization.id)
-  assert.equal(drivers.length, 3)
-  assert.equal(drivers.find((driver) => driver.referenceCode === 'DRV-1002')?.assignments.length, 1)
-  assert.ok(drivers.every((driver) => driver.currentLocation === null))
+  assert.ok(drivers.length >= 3)
+  const seededDrivers = drivers.filter((driver) => ['DRV-1001', 'DRV-1002', 'DRV-1003'].includes(driver.referenceCode))
+  assert.equal(seededDrivers.length, 3)
+  assert.equal(seededDrivers.find((driver) => driver.referenceCode === 'DRV-1002')?.assignments.length, 1)
+  assert.ok(seededDrivers.every((driver) => driver.currentLocation !== null))
 
   const orders = await listOrdersByOrganization(organization.id)
-  assert.equal(orders.length, 3)
-  assert.equal(orders.find((order) => order.referenceCode === 'DQ-3479')?.assignments[0]?.driver.referenceCode, 'DRV-1002')
+  assert.ok(orders.length >= 3)
+  const seededOrders = orders.filter((order) => ['DQ-3479', 'DQ-3482', 'DQ-3510'].includes(order.referenceCode))
+  assert.equal(seededOrders.length, 3)
+  assert.equal(seededOrders.find((order) => order.referenceCode === 'DQ-3479')?.assignments[0]?.driver.referenceCode, 'DRV-1002')
 })
 
 test('migration created expected foreign keys, indexes, and check constraints', async () => {

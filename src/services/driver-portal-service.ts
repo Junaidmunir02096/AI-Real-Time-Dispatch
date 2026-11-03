@@ -183,6 +183,12 @@ export const driverPortalService = {
       body: JSON.stringify({ status, version: order.version }),
     }, csrfToken)
   },
+  async respondToAssignment(csrfToken: string, order: DriverPortalOrder, action: 'accept' | 'reject') {
+    return browserApiRequest(`/driver/orders/${encodeURIComponent(order.id)}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }, csrfToken)
+  },
   async submitProof(csrfToken: string, orderId: string, input: { notes?: string; photo?: File; recipientName: string; signature?: File }) {
     const [photo, signature] = await Promise.all([input.photo ? fileToUpload(input.photo) : undefined, input.signature ? fileToUpload(input.signature) : undefined])
     return browserApiRequest(`/delivery/orders/${encodeURIComponent(orderId)}/proof`, {

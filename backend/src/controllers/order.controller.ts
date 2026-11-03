@@ -3,6 +3,7 @@ import { cancelOrderBodySchema, createOrderBodySchema, orderListQuerySchema, ord
 import { cancelOrder, createOrder, getOrder, getOrders, transitionOrder, updateOrder } from '../services/order.service.js'
 import { getAuthenticationContext } from '../utils/authentication-context.js'
 import { sendSuccess } from '../utils/api-response.js'
+import { broadcastOrderStatus } from '../realtime/realtime-server.js'
 
 export const listOrders: RequestHandler = async (request, response) => {
   const context = getAuthenticationContext(request)
@@ -27,19 +28,25 @@ export const updateOrderRecord: RequestHandler = async (request, response) => {
   const context = getAuthenticationContext(request)
   const { orderId } = orderParamsSchema.parse(request.params)
   const input = updateOrderBodySchema.parse(request.body)
-  sendSuccess(request, response, await updateOrder(context, orderId, input, request.requestId))
+  const result = await updateOrder(context, orderId, input, request.requestId)
+  broadcastOrderStatus(context.user.organization.id, { orderId, status: result.status, version: result.version })
+  sendSuccess(request, response, result)
 }
 
 export const cancelOrderRecord: RequestHandler = async (request, response) => {
   const context = getAuthenticationContext(request)
   const { orderId } = orderParamsSchema.parse(request.params)
   const input = cancelOrderBodySchema.parse(request.body)
-  sendSuccess(request, response, await cancelOrder(context, orderId, input.version, input.reason, request.requestId))
+  const result = await cancelOrder(context, orderId, input.version, input.reason, request.requestId)
+  broadcastOrderStatus(context.user.organization.id, { orderId, status: result.status, version: result.version })
+  sendSuccess(request, response, result)
 }
 
 export const transitionOrderRecord: RequestHandler = async (request, response) => {
   const context = getAuthenticationContext(request)
   const { orderId } = orderParamsSchema.parse(request.params)
   const input = transitionOrderBodySchema.parse(request.body)
-  sendSuccess(request, response, await transitionOrder(context, orderId, input.version, input.status, input.note, request.requestId))
+  const result = await transitionOrder(context, orderId, input.version, input.status, input.note, request.requestId)
+  broadcastOrderStatus(context.user.organization.id, { orderId, status: result.status, version: result.version })
+  sendSuccess(request, response, result)
 }

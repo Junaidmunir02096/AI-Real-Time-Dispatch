@@ -1,4 +1,4 @@
-import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardOverview, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, OrderPriority, RoutePlanRecommendation, WorkspaceSettings } from '../types/dispatch'
+import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardMetrics, DashboardOverview, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, OrderPriority, RoutePlanRecommendation, WorkspaceSettings } from '../types/dispatch'
 
 export interface CreateDriverInput {
   capacity: number
@@ -51,9 +51,9 @@ export interface RoutePlanningService {
 }
 
 export interface IncidentService {
-  decide(incidentId: string, recommendationId: string, decision: 'approve' | 'reject'): Promise<OperationalIncident>
+  decide(incidentId: string, recommendationId: string, decision: 'approve' | 'reject', csrfToken: string): Promise<OperationalIncident>
   list(): Promise<readonly OperationalIncident[]>
-  scan(): Promise<readonly OperationalIncident[]>
+  scan(csrfToken: string): Promise<readonly OperationalIncident[]>
 }
 
 export interface NotificationService {
@@ -77,16 +77,16 @@ export interface ReportService {
 
 export interface AutomationService {
   getCenter(): Promise<AutomationCenter>
-  updatePolicy(workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number): Promise<AutomationCenter['policies'][number]>
-  pause(workflow: AutomationWorkflow): Promise<AutomationCenter['policies'][number]>
-  resume(workflow: AutomationWorkflow): Promise<AutomationCenter['policies'][number]>
-  emergencyStop(): Promise<{ pausedPolicies: number }>
+  updatePolicy(workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number, csrfToken: string): Promise<AutomationCenter['policies'][number]>
+  pause(workflow: AutomationWorkflow, csrfToken: string): Promise<AutomationCenter['policies'][number]>
+  resume(workflow: AutomationWorkflow, csrfToken: string): Promise<AutomationCenter['policies'][number]>
+  emergencyStop(csrfToken: string): Promise<{ pausedPolicies: number }>
 }
 
 export interface DelayRiskService {
   list(): Promise<readonly DelayRiskPrediction[]>
-  scan(): Promise<readonly DelayRiskPrediction[]>
-  acknowledge(predictionId: string): Promise<readonly DelayRiskPrediction[]>
+  scan(csrfToken: string): Promise<readonly DelayRiskPrediction[]>
+  acknowledge(predictionId: string, csrfToken: string): Promise<readonly DelayRiskPrediction[]>
 }
 
 export interface CopilotService {
@@ -102,14 +102,15 @@ export interface AnalyticsService {
 }
 
 export interface DashboardService {
+  getMetrics(): Promise<DashboardMetrics>
   getOverview(): Promise<DashboardOverview>
 }
 
 export interface SettingsService {
   get(): Promise<WorkspaceSettings>
-  saveCompany(input: CompanySettings): Promise<CompanySettings>
-  saveDispatch(input: DispatchPreferences): Promise<DispatchPreferences>
-  saveNotifications(input: NotificationSettings): Promise<NotificationSettings>
+  saveCompany(input: CompanySettings, csrfToken: string): Promise<CompanySettings>
+  saveDispatch(input: DispatchPreferences, csrfToken: string): Promise<DispatchPreferences>
+  saveNotifications(input: NotificationSettings, csrfToken: string): Promise<NotificationSettings>
 }
 
 export interface AppServices {

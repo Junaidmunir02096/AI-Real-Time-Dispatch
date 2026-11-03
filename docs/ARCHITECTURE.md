@@ -36,15 +36,19 @@ flowchart LR
   A[REST adapter factory] -. requires missing ApiClient .-> S
 ```
 
-`src/services/index.ts` is the composition root and intentionally selects mock services. The REST adapter maps typed requests to endpoints but cannot perform I/O without a concrete `ApiClient`. `RealtimeGateway` and event payload types are contracts only.
+`src/services/index.ts` remains the composition root for the broad mock-service surface. The Dispatch Center and notification panel use concrete authenticated browser adapters for their migrated vertical slices. The backend Socket.IO server publishes authenticated notification and operational status events; REST snapshots remain authoritative after reconnect.
 
 ### UI architecture — implemented
 
 - `AppLayout` owns responsive navigation and notification-modal state.
 - Pages own route orchestration, filters, selected records, dialogs, and current local demo mutations.
+- `DispatchPage` uses a dedicated authenticated REST vertical slice for PostgreSQL-backed pending orders, guarded recommendations, manual approval, and persisted order creation; it does not silently fall back to mock dispatch data.
 - `src/components/ui` contains design primitives; domain directories compose those primitives.
 - `src/styles/index.css` defines Tailwind v4 theme tokens for color, spacing, radius, and shadow.
 - Analytics is route-level lazy loaded; other pages are eagerly imported.
+- Incident Center and Delay Risk use typed REST adapters for organization-scoped persisted records. Mutating scan, decision, and acknowledgement commands send the authenticated CSRF token; REST remains authoritative after each command.
+- Automation Center uses typed REST adapters for organization-scoped policies and run history. Mutating policy, pause/resume, and emergency-stop commands send the authenticated CSRF token; the emergency stop requires browser confirmation before the request is sent.
+- Settings uses typed REST adapters for organization-scoped company, dispatch, and notification preferences. Company fields use Organization columns; the two preference groups use validated JSONB fields and all mutations are CSRF-protected and audited.
 - `FleetMap` is an accessible interactive simulation, not a mapping SDK.
 
 ### Current boundaries
@@ -53,12 +57,12 @@ flowchart LR
 | --- | --- | --- |
 | UI → services | Typed interfaces exist | Keep pages independent of HTTP/mock implementation details. |
 | Services → transport | REST factory accepts `ApiClient` | Introduce a concrete client only with auth/error/retry design. |
-| Realtime | Event map and gateway interface only | Do not claim Socket.IO support yet. |
-| Persistence | Backend schema implemented; frontend not connected | Local/mock UI updates must remain labeled non-persistent until business endpoints are integrated. |
-| Authentication | None | No route or action is protected. |
-| AI/ML | None | Current recommendations are deterministic demo data. |
+| Realtime | Authenticated Socket.IO server and notification subscription are implemented | Events are committed-state projections; clients reload authoritative REST snapshots after reconnect. |
+| Persistence | Driver directory, Dispatch Center, Orders, Fleet, Analytics, Incident Center, Delay Risk, Automation Center, Settings, Driver Portal, notifications, and Dashboard metrics are connected | Local/mock UI updates must remain labeled non-persistent until each business endpoint is integrated. |
+| Authentication | Opaque cookie sessions, CSRF, and role middleware implemented | Frontend route visibility is UX; backend authorization remains authoritative. |
+| AI/ML | No trained model | Dispatch recommendations use an explainable guarded heuristic and are not probabilities. |
 
-A PostgreSQL persistence foundation exists under `backend/`, but no frontend business workflow calls it yet.
+A PostgreSQL persistence foundation exists under `backend/`; the driver directory, Dispatch Center, Orders, Fleet, Analytics, Driver Portal, notification, and Dashboard metric workflows now call it through authenticated adapters.
 
 ### Backend and persistence — implemented foundation
 
@@ -110,6 +114,10 @@ sequenceDiagram
 - Legal API status progression is `assigned → in_transit → delivered`; assignment creation remains a separate future dispatch module.
 - Optimistic `version` fields reject stale driver/order mutations with HTTP 409.
 - Dashboard metrics are calculated from PostgreSQL. On-time rate is `null` when no delivered records have both promised and actual timestamps.
+- Incident scans persist deduplicated organization-scoped incidents and recommendations; recovery decisions are transactional and reject duplicate decisions or reassignment after pickup.
+- Delay-risk scans persist rule-based deadline assessments with cooldown-controlled notifications; acknowledgements are organization-scoped and auditable. They are not trained-model probabilities.
+- Automation policies are unique per organization/workflow. Automation runs are unique per organization/workflow/event key, so retrying the same event returns the original run instead of executing it twice. Policy commands and emergency stop are audit logged and protected by role middleware plus CSRF validation.
+- Workspace settings are organization-scoped, validated at the HTTP boundary, and persisted atomically per settings group. Their update commands are role- and CSRF-protected and audit logged.
 
 ## Target system architecture — planned
 

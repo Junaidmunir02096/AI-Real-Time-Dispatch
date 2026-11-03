@@ -12,6 +12,7 @@ import { liveTrackingService, type LiveFleetSnapshot, type LocationConnectionSta
 import type { DriverStatus } from '../types/dispatch'
 
 type FleetFilter = DriverStatus | 'all'
+const emptyDrivers: readonly LiveFleetSnapshot['drivers'][number][] = []
 
 export function FleetPage() {
   const [query, setQuery] = useState('')
@@ -43,9 +44,10 @@ export function FleetPage() {
     }
   }, [])
 
-  const drivers = snapshot?.drivers ?? []
-  const filteredDrivers = useMemo(() => drivers.filter((driver) => (statusFilter === 'all' || driver.status === statusFilter) && `${driver.name} ${driver.vehicleLabel} ${driver.currentLocation.label}`.toLowerCase().includes(query.toLowerCase())), [drivers, query, statusFilter])
-  const visibleMarkers = (snapshot?.markers ?? []).filter((marker) => filteredDrivers.some((driver) => driver.id === marker.driverId))
+  const drivers = snapshot?.drivers ?? emptyDrivers
+  const normalizedQuery = query.trim().toLowerCase()
+  const filteredDrivers = useMemo(() => drivers.filter((driver) => (statusFilter === 'all' || driver.status === statusFilter) && `${driver.name} ${driver.vehicleLabel} ${driver.currentLocation.label}`.toLowerCase().includes(normalizedQuery)), [drivers, normalizedQuery, statusFilter])
+  const visibleMarkers = useMemo(() => (snapshot?.markers ?? []).filter((marker) => filteredDrivers.some((driver) => driver.id === marker.driverId)), [filteredDrivers, snapshot?.markers])
   const selectedDriver = drivers.find((driver) => driver.id === selectedDriverId) ?? drivers[0]
 
   if (isLoading) return <PageLoadingSkeleton rows={2} />

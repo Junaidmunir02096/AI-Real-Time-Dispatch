@@ -189,6 +189,8 @@ model Organization {
   name                    String                   @db.VarChar(160)
   baseCity                String?                  @map("base_city") @db.VarChar(160)
   supportEmail            String?                  @map("support_email") @db.VarChar(320)
+  dispatchPreferences    Json?                    @map("dispatch_preferences")
+  notificationSettings   Json?                    @map("notification_settings")
   createdAt               DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
   users                   User[]

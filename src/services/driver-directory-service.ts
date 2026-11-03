@@ -41,8 +41,8 @@ const parseDriver = (value: unknown): FleetDriver => {
 export const driverDirectoryService = {
   async list() {
     const data = await browserApiRequest('/drivers')
-    if (!isRecord(data) || !Array.isArray(data.items)) throw new Error('Invalid driver list response.')
-    return data.items.map(parseDriver)
+    if (!Array.isArray(data)) throw new Error('Invalid driver list response.')
+    return data.map(parseDriver)
   },
   async create(input: CreateDriverInput, csrfToken: string): Promise<CreatedDriver> {
     const raw = await browserApiRequest('/drivers', { method: 'POST', body: JSON.stringify(input) }, csrfToken)

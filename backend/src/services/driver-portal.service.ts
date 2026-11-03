@@ -248,7 +248,7 @@ export async function acceptOwnAssignment(context: AuthenticationContext, orderI
         organizationId: context.user.organization.id,
         driverId,
         orderId,
-        status: AssignmentStatus.APPROVED,
+        status: { in: [AssignmentStatus.APPROVED, AssignmentStatus.ACTIVE] },
       },
       include: { order: true },
     })
@@ -258,7 +258,7 @@ export async function acceptOwnAssignment(context: AuthenticationContext, orderI
 
     await transaction.assignment.update({
       where: { id: assignment.id },
-      data: { status: AssignmentStatus.ACTIVE, acceptedAt: new Date(), version: { increment: 1 } },
+      data: { status: AssignmentStatus.ACTIVE, version: { increment: 1 } },
     })
 
     // Update order status to ASSIGNED when driver accepts
@@ -274,18 +274,18 @@ export async function acceptOwnAssignment(context: AuthenticationContext, orderI
 
     if (!updatedAssignment) throw new AppError({ code: 'ASSIGNMENT_NOT_FOUND', message: 'Assignment not found after update.', statusCode: 500 })
 
-    await broadcastDriverDuty(context.user.organization.id, {
-      driverId,
-      isOnDuty: true,
-      status: 'on_trip',
-    })
-
     return {
       assignmentId: updatedAssignment.id,
       orderId: updatedAssignment.orderId,
       status: updatedAssignment.status.toLowerCase(),
       orderStatus: updatedAssignment.order.status.toLowerCase(),
+      version: updatedAssignment.order.version,
     }
+  })
+  broadcastDriverDuty(context.user.organization.id, {
+    driverId,
+    isOnDuty: true,
+    status: 'on_trip',
   })
   await notifyOrganizationRoles({
     organizationId: context.user.organization.id,
@@ -307,7 +307,7 @@ export async function rejectOwnAssignment(context: AuthenticationContext, orderI
         organizationId: context.user.organization.id,
         driverId,
         orderId,
-        status: AssignmentStatus.APPROVED,
+        status: { in: [AssignmentStatus.APPROVED, AssignmentStatus.REJECTED] },
       },
     })
     if (!assignment) throw new AppError({ code: 'NO_ACTIVE_ASSIGNMENT', message: 'No active assignment for this order.', statusCode: 404 })
@@ -337,6 +337,7 @@ export async function rejectOwnAssignment(context: AuthenticationContext, orderI
       orderId: updatedAssignment.orderId,
       status: updatedAssignment.status.toLowerCase(),
       orderStatus: updatedAssignment.order?.status?.toLowerCase() ?? 'unassigned',
+      version: updatedAssignment.order?.version ?? 1,
     }
   })
   await notifyOrganizationRoles({

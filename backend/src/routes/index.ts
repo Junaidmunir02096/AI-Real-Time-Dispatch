@@ -18,6 +18,8 @@ import { automationRouter } from './automation.routes.js'
 import { delayRiskRouter } from './delay-risk.routes.js'
 import { guardedDispatchRouter } from './guarded-dispatch.routes.js'
 import { copilotRouter } from './copilot.routes.js'
+import { dispatchRouter } from './dispatch.routes.js'
+import { settingsRouter } from './settings.routes.js'
 
 export const apiRouter = Router()
 
@@ -40,3 +42,5 @@ apiRouter.use('/automations', automationRouter)
 apiRouter.use('/delay-risks', delayRiskRouter)
 apiRouter.use('/guarded-dispatch', guardedDispatchRouter)
 apiRouter.use('/copilot', copilotRouter)
+apiRouter.use('/dispatch', dispatchRouter)
+apiRouter.use('/settings', settingsRouter)

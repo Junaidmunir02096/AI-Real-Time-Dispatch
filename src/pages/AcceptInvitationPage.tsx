@@ -21,7 +21,7 @@ export function AcceptInvitationPage() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
-    if (password.length < 12) return setError('Password must contain at least 12 characters.')
+    if (password.length < 8) return setError('Password must contain at least 8 characters.')
     if (password !== confirmation) return setError('Passwords do not match.')
     try {
       await browserApiRequest('/auth/accept-invitation', { method: 'POST', body: JSON.stringify({ token, password }) })

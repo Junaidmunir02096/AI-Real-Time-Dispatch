@@ -12,5 +12,5 @@ export const previewGuardedDispatch: RequestHandler = async (request, response) 
 export const executeGuardedDispatch: RequestHandler = async (request, response) => {
   const { orderId } = guardedDispatchOrderParamsSchema.parse(request.params)
   const body = guardedDispatchRunBodySchema.parse(request.body)
-  sendSuccess(request, response, await runGuardedAssignment(getAuthenticationContext(request), orderId, body.dryRun, request.requestId))
+  sendSuccess(request, response, await runGuardedAssignment(getAuthenticationContext(request), orderId, body.dryRun, request.requestId, body.mode === 'auto'))
 }

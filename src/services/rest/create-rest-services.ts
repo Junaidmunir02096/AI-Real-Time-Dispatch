@@ -1,8 +1,32 @@
 import { apiEndpoints, type ApiClient, type ApiRequest } from '../api-contract'
+import { isRecord } from '../browser-api'
 import type { AppServices, AssignmentApprovalInput, CreateDriverInput, CreateOrderInput, UpdateDriverInput, UpdateOrderInput } from '../contracts'
-import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationPolicy, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardOverview, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RoutePlanRecommendation, WorkspaceSettings } from '../../types/dispatch'
+import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationPolicy, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardMetrics, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RoutePlanRecommendation, WorkspaceSettings } from '../../types/dispatch'
 
 const requestData = async <T>(client: ApiClient, request: ApiRequest) => (await client.request<T>(request)).body.data
+
+const isOperationalReport = (value: unknown): value is OperationalReport => {
+  if (!isRecord(value) || !isRecord(value.window) || !isRecord(value.summary) || !Array.isArray(value.periodPerformance) || !Array.isArray(value.driverPerformance) || !isRecord(value.dispatchStatistics) || !isRecord(value.delayAndExceptions)) return false
+  const summary = value.summary
+  const dispatchStatistics = value.dispatchStatistics
+  const delayAndExceptions = value.delayAndExceptions
+  const summaryNumbers = ['totalOrders', 'completedDeliveries', 'failedDeliveries', 'onTimeEvaluatedDeliveries', 'exceptionCount']
+  const dispatchNumbers = ['recommendations', 'approvals', 'rejections', 'overrides', 'assignments', 'completedAssignments', 'rejectedAssignments']
+  const delayNumbers = ['delayedDeliveries', 'exceptionCount']
+  return typeof value.window.period === 'string'
+    && (value.window.from === null || typeof value.window.from === 'string')
+    && (value.window.to === null || typeof value.window.to === 'string')
+    && summaryNumbers.every((key) => typeof summary[key] === 'number')
+    && dispatchNumbers.every((key) => typeof dispatchStatistics[key] === 'number')
+    && delayNumbers.every((key) => typeof delayAndExceptions[key] === 'number')
+    && value.periodPerformance.every(isRecord)
+    && value.driverPerformance.every(isRecord)
+}
+
+const parseOperationalReport = (value: unknown): OperationalReport => {
+  if (!isOperationalReport(value)) throw new Error('Invalid operational report response.')
+  return value
+}
 
 // This adapter contains endpoint and payload mappings only. A future Node.js integration
 // supplies an ApiClient implementation (for example, fetch with authentication and retries).
@@ -16,22 +40,35 @@ export function createRestServices(client: ApiClient): AppServices {
     },
     automations: {
       getCenter: () => requestData<AutomationCenter>(client, { method: 'GET', path: apiEndpoints.automations }),
-      updatePolicy: (workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number) => requestData<AutomationPolicy>(client, { method: 'PATCH', path: apiEndpoints.automationPolicy(workflow), body: { mode, maxRetries, maxPickupEtaMinutes, maxActiveOrders, locationFreshnessSeconds } }),
-      pause: (workflow: AutomationWorkflow) => requestData<AutomationPolicy>(client, { method: 'POST', path: apiEndpoints.automationPause(workflow) }),
-      resume: (workflow: AutomationWorkflow) => requestData<AutomationPolicy>(client, { method: 'POST', path: apiEndpoints.automationResume(workflow) }),
-      emergencyStop: () => requestData<{ pausedPolicies: number }>(client, { method: 'POST', path: apiEndpoints.automationEmergencyStop }),
+      updatePolicy: (workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number, csrfToken: string) => requestData<AutomationPolicy>(client, { method: 'PATCH', path: apiEndpoints.automationPolicy(workflow), headers: { 'X-CSRF-Token': csrfToken }, body: { mode, maxRetries, maxPickupEtaMinutes, maxActiveOrders, locationFreshnessSeconds } }),
+      pause: (workflow: AutomationWorkflow, csrfToken: string) => requestData<AutomationPolicy>(client, { method: 'POST', path: apiEndpoints.automationPause(workflow), headers: { 'X-CSRF-Token': csrfToken } }),
+      resume: (workflow: AutomationWorkflow, csrfToken: string) => requestData<AutomationPolicy>(client, { method: 'POST', path: apiEndpoints.automationResume(workflow), headers: { 'X-CSRF-Token': csrfToken } }),
+      emergencyStop: (csrfToken: string) => requestData<{ pausedPolicies: number }>(client, { method: 'POST', path: apiEndpoints.automationEmergencyStop, headers: { 'X-CSRF-Token': csrfToken } }),
     },
     delayRisks: {
       list: () => requestData<readonly DelayRiskPrediction[]>(client, { method: 'GET', path: apiEndpoints.delayRisks }),
-      scan: () => requestData<readonly DelayRiskPrediction[]>(client, { method: 'POST', path: apiEndpoints.delayRiskScan }),
-      acknowledge: (predictionId: string) => requestData<readonly DelayRiskPrediction[]>(client, { method: 'POST', path: apiEndpoints.delayRiskAcknowledge(predictionId) }),
+      scan: (csrfToken: string) => requestData<readonly DelayRiskPrediction[]>(client, { method: 'POST', path: apiEndpoints.delayRiskScan, headers: { 'X-CSRF-Token': csrfToken } }),
+      acknowledge: (predictionId: string, csrfToken: string) => requestData<readonly DelayRiskPrediction[]>(client, { method: 'POST', path: apiEndpoints.delayRiskAcknowledge(predictionId), headers: { 'X-CSRF-Token': csrfToken } }),
     },
     assignments: {
       approve: (input: AssignmentApprovalInput) => requestData<Assignment>(client, { method: 'POST', path: apiEndpoints.assignments, body: input }),
       getRecommendation: (orderId: string) => requestData<DispatchRecommendation>(client, { method: 'GET', path: apiEndpoints.assignmentRecommendation(orderId) }),
     },
     dashboard: {
-      getOverview: () => requestData<DashboardOverview>(client, { method: 'GET', path: apiEndpoints.dashboardOverview }),
+      getMetrics: () => requestData<DashboardMetrics>(client, { method: 'GET', path: apiEndpoints.dashboardOverview }),
+      getOverview: async () => {
+        const metrics = await requestData<DashboardMetrics>(client, { method: 'GET', path: apiEndpoints.dashboardOverview })
+        return {
+          metrics: [
+            { id: 'activeDeliveries', label: 'Active Deliveries', value: String(metrics.activeDeliveries), trend: `${metrics.pendingRequests} pending`, trendDirection: 'neutral' as const },
+            { id: 'onlineDrivers', label: 'Available Drivers', value: `${metrics.availableDrivers}/${metrics.totalDrivers}`, trend: 'From persisted driver status', trendDirection: 'neutral' as const },
+            { id: 'averageEta', label: 'Completed Deliveries', value: String(metrics.completedDeliveries), trend: 'Persisted order records', trendDirection: 'neutral' as const },
+            { id: 'onTimeRate', label: 'On-time Rate', value: metrics.onTime.rate === null ? '—' : `${metrics.onTime.rate}%`, trend: `${metrics.onTime.evaluatedDeliveries} evaluated`, trendDirection: 'neutral' as const },
+          ],
+          fleetMarkers: [],
+          recentDeliveries: [],
+        }
+      },
     },
     drivers: {
       create: (input: CreateDriverInput) => requestData<FleetDriver>(client, { method: 'POST', path: apiEndpoints.drivers, body: input }),
@@ -40,8 +77,8 @@ export function createRestServices(client: ApiClient): AppServices {
     },
     incidents: {
       list: () => requestData<readonly OperationalIncident[]>(client, { method: 'GET', path: apiEndpoints.incidents }),
-      scan: () => requestData<readonly OperationalIncident[]>(client, { method: 'POST', path: apiEndpoints.incidentScan }),
-      decide: (incidentId: string, recommendationId: string, decision: 'approve' | 'reject') => requestData<OperationalIncident>(client, { method: 'POST', path: apiEndpoints.incidentDecision(incidentId, recommendationId), body: { decision } }),
+      scan: (csrfToken: string) => requestData<readonly OperationalIncident[]>(client, { method: 'POST', path: apiEndpoints.incidentScan, headers: { 'X-CSRF-Token': csrfToken }, body: { routingAvailable: false } }),
+      decide: (incidentId: string, recommendationId: string, decision: 'approve' | 'reject', csrfToken: string) => requestData<OperationalIncident>(client, { method: 'POST', path: apiEndpoints.incidentDecision(incidentId, recommendationId), headers: { 'X-CSRF-Token': csrfToken }, body: { decision } }),
     },
     imports: {
       preview: (csrfToken: string, fileName: string, csv: string) => requestData<ImportPreview>(client, { method: 'POST', path: apiEndpoints.importPreview, headers: { 'X-CSRF-Token': csrfToken }, body: { fileName, csv } }),
@@ -56,7 +93,7 @@ export function createRestServices(client: ApiClient): AppServices {
       savePreference: (type: NotificationType, enabled: boolean) => requestData<readonly { type: NotificationType; enabled: boolean }[]>(client, { method: 'PATCH', path: apiEndpoints.notificationPreferences, body: { type, enabled } }),
     },
     reports: {
-      getOperational: (query = {}) => { const search = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string')); const suffix = search.size ? `?${search}` : ''; return requestData<OperationalReport>(client, { method: 'GET', path: apiEndpoints.operationalReport(suffix) }) },
+      getOperational: async (query = {}) => { const search = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string')); const suffix = search.size ? `?${search}` : ''; return parseOperationalReport(await requestData<OperationalReport>(client, { method: 'GET', path: apiEndpoints.operationalReport(suffix) })) },
       exportOperational: (query = {}) => { const search = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string')); const suffix = search.size ? `?${search}` : ''; return requestData<string>(client, { method: 'GET', path: apiEndpoints.operationalReportExport(suffix) }) },
     },
     orders: {
@@ -76,9 +113,9 @@ export function createRestServices(client: ApiClient): AppServices {
     },
     settings: {
       get: () => requestData<WorkspaceSettings>(client, { method: 'GET', path: apiEndpoints.settings }),
-      saveCompany: (input: CompanySettings) => requestData<CompanySettings>(client, { method: 'PUT', path: apiEndpoints.settingsCompany, body: input }),
-      saveDispatch: (input: DispatchPreferences) => requestData<DispatchPreferences>(client, { method: 'PUT', path: apiEndpoints.settingsDispatch, body: input }),
-      saveNotifications: (input: NotificationSettings) => requestData<NotificationSettings>(client, { method: 'PUT', path: apiEndpoints.settingsNotifications, body: input }),
+      saveCompany: (input: CompanySettings, csrfToken: string) => requestData<CompanySettings>(client, { method: 'PUT', path: apiEndpoints.settingsCompany, headers: { 'X-CSRF-Token': csrfToken }, body: input }),
+      saveDispatch: (input: DispatchPreferences, csrfToken: string) => requestData<DispatchPreferences>(client, { method: 'PUT', path: apiEndpoints.settingsDispatch, headers: { 'X-CSRF-Token': csrfToken }, body: input }),
+      saveNotifications: (input: NotificationSettings, csrfToken: string) => requestData<NotificationSettings>(client, { method: 'PUT', path: apiEndpoints.settingsNotifications, headers: { 'X-CSRF-Token': csrfToken }, body: input }),
     },
     tracking: {
       getFleetSnapshot: () => requestData<FleetSnapshot>(client, { method: 'GET', path: apiEndpoints.fleetSnapshot }),

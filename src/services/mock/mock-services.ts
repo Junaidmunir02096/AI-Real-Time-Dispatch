@@ -107,8 +107,8 @@ export const mockServices: AppServices = {
         acknowledgedAt: null,
       }]
     },
-    async scan() { return this.list() },
-    async acknowledge(predictionId: string) {
+    async scan(_csrfToken: string) { return this.list() },
+    async acknowledge(predictionId: string, _csrfToken: string) {
       const predictions = await this.list()
       return predictions.map((prediction) => prediction.id === predictionId ? { ...prediction, acknowledgedAt: new Date().toISOString() } : prediction)
     },
@@ -122,15 +122,25 @@ export const mockServices: AppServices = {
         runs: [{ id: 'run-demo-1', workflow: 'offline_driver_detection', label: 'Offline driver detection', eventKey: 'driver:demo-offline:2026-10-30', mode: 'recommend', status: 'succeeded', attempt: 1, maxRetries: 3, triggerReason: 'Driver heartbeat exceeded the configured freshness window.', result: { decision: 'recommendation_recorded', requiresApproval: true }, errorMessage: null, startedAt: '2026-10-30T09:59:58Z', completedAt: '2026-10-30T09:59:59Z', createdAt: '2026-10-30T09:59:58Z' }],
       }
     },
-    async updatePolicy(workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number) {
+    async updatePolicy(workflow: AutomationWorkflow, mode: AutomationMode, maxRetries: number, maxPickupEtaMinutes: number, maxActiveOrders: number, locationFreshnessSeconds: number, _csrfToken: string) {
       const center = await this.getCenter()
       return center.policies.find((policy) => policy.workflow === workflow) ?? { id: `automation-${workflow}`, workflow, label: workflow, mode, isPaused: false, maxRetries, maxPickupEtaMinutes, maxActiveOrders, locationFreshnessSeconds, updatedAt: new Date().toISOString() }
     },
-    async pause(workflow: AutomationWorkflow) { const center = await this.getCenter(); return center.policies.find((policy) => policy.workflow === workflow) ?? center.policies[0] },
-    async resume(workflow: AutomationWorkflow) { const center = await this.getCenter(); return center.policies.find((policy) => policy.workflow === workflow) ?? center.policies[0] },
-    async emergencyStop() { return { pausedPolicies: 6 } },
+    async pause(workflow: AutomationWorkflow, _csrfToken: string) { const center = await this.getCenter(); return center.policies.find((policy) => policy.workflow === workflow) ?? center.policies[0] },
+    async resume(workflow: AutomationWorkflow, _csrfToken: string) { const center = await this.getCenter(); return center.policies.find((policy) => policy.workflow === workflow) ?? center.policies[0] },
+    async emergencyStop(_csrfToken: string) { return { pausedPolicies: 6 } },
   },
   dashboard: {
+    async getMetrics() {
+      return {
+        totalDrivers: fleetDrivers.length,
+        availableDrivers: fleetDrivers.filter((driver) => driver.status === 'available').length,
+        activeDeliveries: dashboardMetrics.find((metric) => metric.id === 'activeDeliveries') ? Number(dashboardMetrics.find((metric) => metric.id === 'activeDeliveries')?.value ?? 0) : 0,
+        completedDeliveries: recentDeliveries.filter((delivery) => delivery.status === 'delivered').length,
+        pendingRequests: dispatchCenterInitialOrders.filter((order) => order.status === 'unassigned').length,
+        onTime: { evaluatedDeliveries: recentDeliveries.length, onTimeDeliveries: recentDeliveries.filter((delivery) => delivery.status === 'delivered').length, rate: null },
+      }
+    },
     async getOverview() {
       return { metrics: dashboardMetrics, fleetMarkers: dashboardFleetMarkers, dispatchRecommendation: dashboardDispatchRecommendation, recentDeliveries }
     },
@@ -153,7 +163,7 @@ export const mockServices: AppServices = {
     },
     async create(input: CreateOrderInput): Promise<OperationsOrder> {
       mockOrderSequence += 1
-      return { id: `DQ-${mockOrderSequence}`, customerName: input.customerName, priority: input.priority, status: 'unassigned', requestedLabel: 'Just now', updatedLabel: 'Created by mock service', requestedAt: '2026-10-29T09:00:00+05:00', estimatedDeliveryMinutes: 20, pickup: locationFromLabel(input.pickupLabel), dropoff: locationFromLabel(input.dropoffLabel) }
+      return { id: `DQ-${mockOrderSequence}`, version: 1, customerName: input.customerName, priority: input.priority, status: 'unassigned', requestedLabel: 'Just now', updatedLabel: 'Created by mock service', requestedAt: '2026-10-29T09:00:00+05:00', estimatedDeliveryMinutes: 20, pickup: locationFromLabel(input.pickupLabel), dropoff: locationFromLabel(input.dropoffLabel) }
     },
     async getDispatchQueue(): Promise<readonly DispatchOrder[]> {
       return [...dispatchCenterInitialOrders]
@@ -184,8 +194,8 @@ export const mockServices: AppServices = {
   },
   incidents: {
     async list() { return [mockIncident] },
-    async scan() { return [mockIncident] },
-    async decide(_incidentId: string, recommendationId: string, decision: 'approve' | 'reject') {
+    async scan(_csrfToken: string) { return [mockIncident] },
+    async decide(_incidentId: string, recommendationId: string, decision: 'approve' | 'reject', _csrfToken: string) {
       mockIncident = { ...mockIncident, status: decision === 'approve' ? 'acknowledged' : mockIncident.status, recommendations: mockIncident.recommendations.map((recommendation) => recommendation.id === recommendationId ? { ...recommendation, status: decision === 'approve' ? 'approved' : 'rejected' } : recommendation) }
       return mockIncident
     },
@@ -223,13 +233,13 @@ export const mockServices: AppServices = {
     async get() {
       return initialWorkspaceSettings
     },
-    async saveCompany(input) {
+    async saveCompany(input, _csrfToken: string) {
       return input
     },
-    async saveDispatch(input) {
+    async saveDispatch(input, _csrfToken: string) {
       return input
     },
-    async saveNotifications(input) {
+    async saveNotifications(input, _csrfToken: string) {
       return input
     },
   },

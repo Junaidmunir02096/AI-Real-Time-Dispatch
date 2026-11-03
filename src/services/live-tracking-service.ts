@@ -31,6 +31,20 @@ const requiredString = (record: Record<string, unknown>, key: string) => {
   return value
 }
 
+const requiredFiniteNumber = (record: Record<string, unknown>, key: string, range?: { min: number; max: number }) => {
+  const value = record[key]
+  if (typeof value !== 'number' || !Number.isFinite(value) || (range && (value < range.min || value > range.max))) {
+    throw new Error(`Invalid fleet response: ${key}`)
+  }
+  return value
+}
+
+const optionalIsoDate = (value: unknown, key: string) => {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error(`Invalid fleet response: ${key}`)
+  return value
+}
+
 const positionMarkers = (drivers: readonly LiveFleetDriver[]): FleetMapMarker[] => {
   const located = drivers.filter((driver) => driver.locationRecordedAt !== null)
   if (located.length === 0) return []
@@ -62,7 +76,10 @@ const parseSnapshot = (value: unknown): LiveFleetSnapshot => {
     const status = requiredString(item, 'status')
     if (!['online', 'stale', 'offline'].includes(locationStatus) || !['available', 'on_trip', 'offline'].includes(status)) throw new Error('Invalid fleet status response.')
     const location = item.currentLocation
-    const hasLocation = isRecord(location) && typeof location.latitude === 'number' && typeof location.longitude === 'number'
+    const hasLocation = isRecord(location)
+    const latitude = hasLocation ? requiredFiniteNumber(location, 'latitude', { min: -90, max: 90 }) : null
+    const longitude = hasLocation ? requiredFiniteNumber(location, 'longitude', { min: -180, max: 180 }) : null
+    const recordedAt = hasLocation ? optionalIsoDate(location.recordedAt, 'recordedAt') : null
     return {
       id: requiredString(item, 'id'),
       name: requiredString(item, 'name'),
@@ -76,12 +93,12 @@ const parseSnapshot = (value: unknown): LiveFleetSnapshot => {
       vehicleType: requiredString(item, 'vehicleType'),
       currentOrderId: typeof item.currentOrderId === 'string' ? item.currentOrderId : undefined,
       currentLocation: hasLocation ? {
-        latitude: location.latitude as number,
-        longitude: location.longitude as number,
-        label: typeof location.label === 'string' && location.label ? location.label : `${(location.latitude as number).toFixed(5)}, ${(location.longitude as number).toFixed(5)}`,
+        latitude: latitude as number,
+        longitude: longitude as number,
+        label: typeof location.label === 'string' && location.label ? location.label : `${latitude?.toFixed(5)}, ${longitude?.toFixed(5)}`,
       } : { latitude: 0, longitude: 0, label: 'No GPS location received' },
       isOnDuty: item.isOnDuty === true,
-      locationRecordedAt: hasLocation && typeof location.recordedAt === 'string' ? location.recordedAt : null,
+      locationRecordedAt: recordedAt,
       locationStatus: locationStatus as DriverLocationStatus,
     }
   })
@@ -107,7 +124,12 @@ export const liveTrackingService = {
       timeout: 10_000,
     })
     onStatus('connecting')
-    socket.on('connect', () => onStatus('connected'))
+    let hasConnected = false
+    socket.on('connect', () => {
+      onStatus('connected')
+      if (hasConnected) onChange()
+      hasConnected = true
+    })
     socket.on('disconnect', () => onStatus('disconnected'))
     socket.on('connect_error', () => onStatus('disconnected'))
     socket.on('driver:location.updated', onChange)
