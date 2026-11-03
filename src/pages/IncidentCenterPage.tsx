@@ -6,6 +6,7 @@ import { ErrorState, PageLoadingSkeleton } from '../components/ui/States'
 import { InlineNotice } from '../components/ui/InlineNotice'
 import { useServiceResource } from '../hooks/useServiceResource'
 import { appServices } from '../services'
+import { useAuth } from '../auth/useAuth'
 import type { OperationalIncident, OperationalIncidentSeverity } from '../types/dispatch'
 
 const severityClasses: Record<OperationalIncidentSeverity, string> = {
@@ -26,11 +27,13 @@ const actionLabels: Record<string, string> = {
 
 export function IncidentCenterPage() {
   const [notice, setNotice] = useState<string | null>(null)
+  const { csrfToken } = useAuth()
   const load = useCallback(() => appServices.incidents.list(), [])
   const incidents = useServiceResource('operational-incidents', load)
   const decide = async (incident: OperationalIncident, recommendationId: string, decision: 'approve' | 'reject') => {
     try {
-      await appServices.incidents.decide(incident.id, recommendationId, decision)
+      if (!csrfToken) { setNotice('Your session is not ready for this command. Please sign in again.'); return }
+      await appServices.incidents.decide(incident.id, recommendationId, decision, csrfToken)
       setNotice(decision === 'approve' ? 'Recovery decision approved and recorded. No automatic reassignment was performed.' : 'Recovery recommendation rejected and recorded.')
       void incidents.reload()
     } catch (error) {
@@ -38,7 +41,12 @@ export function IncidentCenterPage() {
     }
   }
   const scan = async () => {
-    try { await appServices.incidents.scan(); setNotice('Incident scan completed. Duplicate active alerts were suppressed.'); void incidents.reload() } catch (error) { setNotice(error instanceof Error ? error.message : 'Incident scan failed.') }
+    try {
+      if (!csrfToken) { setNotice('Your session is not ready for this command. Please sign in again.'); return }
+      await appServices.incidents.scan(csrfToken)
+      setNotice('Incident scan completed. Duplicate active alerts were suppressed.')
+      void incidents.reload()
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Incident scan failed.') }
   }
   if (incidents.loading) return <PageLoadingSkeleton rows={3} />
   if (incidents.error) return <ErrorState message={incidents.error.message} onRetry={() => void incidents.reload()} />

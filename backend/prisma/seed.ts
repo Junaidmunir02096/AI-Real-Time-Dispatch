@@ -96,9 +96,9 @@ async function seed() {
   }
 
   const drivers = [
-    { id: ids.driverA, referenceCode: 'DRV-1001', name: 'Demo Driver A', status: DriverStatus.OFFLINE, isOnDuty: false, vehicleLabel: 'DEMO-101', vehicleType: 'Demo Sedan', capacity: 3, rating: 4.9 },
-    { id: ids.driverB, referenceCode: 'DRV-1002', name: 'Demo Driver B', status: DriverStatus.ON_TRIP, isOnDuty: true, vehicleLabel: 'DEMO-102', vehicleType: 'Demo Hatchback', capacity: 2, rating: 4.8 },
-    { id: ids.driverC, referenceCode: 'DRV-1003', name: 'Demo Driver C', status: DriverStatus.OFFLINE, isOnDuty: false, vehicleLabel: 'DEMO-103', vehicleType: 'Demo Van', capacity: 4, rating: 4.7 },
+    { id: ids.driverA, referenceCode: 'DRV-1001', name: 'Ahmed Raza', status: DriverStatus.AVAILABLE, isOnDuty: true, vehicleLabel: 'LEA-8291', vehicleType: 'Honda City', capacity: 3, rating: 4.9 },
+    { id: ids.driverB, referenceCode: 'DRV-1002', name: 'Bilal Ahmed', status: DriverStatus.ON_TRIP, isOnDuty: true, vehicleLabel: 'BWP-3094', vehicleType: 'Suzuki Alto', capacity: 3, rating: 4.8 },
+    { id: ids.driverC, referenceCode: 'DRV-1003', name: 'Sara Khan', status: DriverStatus.AVAILABLE, isOnDuty: true, vehicleLabel: 'LEA-7410', vehicleType: 'Toyota Yaris', capacity: 2, rating: 4.9 },
   ] as const
 
   for (const driver of drivers) {
@@ -106,6 +106,19 @@ async function seed() {
       where: { organizationId_referenceCode: { organizationId: ids.organization, referenceCode: driver.referenceCode } },
       update: { name: driver.name, status: driver.status, isOnDuty: driver.isOnDuty, vehicleLabel: driver.vehicleLabel, vehicleType: driver.vehicleType, capacity: driver.capacity, rating: driver.rating },
       create: { ...driver, organizationId: ids.organization },
+    })
+  }
+
+  const seededLocationAt = new Date()
+  for (const [driverId, latitude, longitude] of [
+    [ids.driverA, 29.3956, 71.6836],
+    [ids.driverB, 29.4001, 71.6844],
+    [ids.driverC, 30.0000, 70.0000],
+  ] as const) {
+    await prisma.driverLocation.upsert({
+      where: { driverId },
+      update: { latitude, longitude, recordedAt: seededLocationAt, receivedAt: seededLocationAt },
+      create: { organizationId: ids.organization, driverId, latitude, longitude, recordedAt: seededLocationAt, receivedAt: seededLocationAt },
     })
   }
 
@@ -135,15 +148,15 @@ async function seed() {
   }
 
   const orders = [
-    { id: ids.orderActive, referenceCode: 'DQ-3479', customerName: 'Demo Customer A', pickupLabel: 'Demo Hub Alpha', dropoffLabel: 'Demo Zone Beta', priority: OrderPriority.NORMAL, status: OrderStatus.IN_TRANSIT, requestedAt: new Date('2026-10-28T09:12:00.000Z'), promisedDeliveryAt: new Date('2026-10-28T10:00:00.000Z'), estimatedDeliveryMinutes: 12 },
-    { id: ids.orderPending, referenceCode: 'DQ-3482', customerName: 'Demo Customer B', pickupLabel: 'Demo Hub Alpha', dropoffLabel: 'Demo Zone Gamma', priority: OrderPriority.HIGH, status: OrderStatus.UNASSIGNED, requestedAt: new Date('2026-10-28T09:44:00.000Z'), promisedDeliveryAt: new Date('2026-10-28T10:20:00.000Z'), estimatedDeliveryMinutes: 18 },
-    { id: ids.orderAssigned, referenceCode: 'DQ-3510', customerName: 'Demo Customer C', pickupLabel: 'Demo Hub Delta', dropoffLabel: 'Demo Zone Beta', priority: OrderPriority.URGENT, status: OrderStatus.ASSIGNED, requestedAt: new Date('2026-10-28T09:40:00.000Z'), promisedDeliveryAt: new Date('2026-10-28T10:10:00.000Z'), estimatedDeliveryMinutes: 22 },
+    { id: ids.orderActive, referenceCode: 'DQ-3479', customerName: 'Demo Customer A', pickupLabel: 'Demo Hub Alpha', pickupLatitude: 29.3956, pickupLongitude: 71.6836, dropoffLabel: 'Demo Zone Beta', dropoffLatitude: 29.401, dropoffLongitude: 71.69, priority: OrderPriority.NORMAL, status: OrderStatus.IN_TRANSIT, requestedAt: new Date('2026-10-28T09:12:00.000Z'), promisedDeliveryAt: new Date('2026-10-28T10:00:00.000Z'), estimatedDeliveryMinutes: 12 },
+    { id: ids.orderPending, referenceCode: 'DQ-3482', customerName: 'Demo Customer B', pickupLabel: 'Demo Hub Alpha', pickupLatitude: 29.3956, pickupLongitude: 71.6836, dropoffLabel: 'Demo Zone Gamma', dropoffLatitude: 29.389, dropoffLongitude: 71.692, priority: OrderPriority.HIGH, status: OrderStatus.UNASSIGNED, requestedAt: new Date(), promisedDeliveryAt: new Date(Date.now() + 60 * 60 * 1000), estimatedDeliveryMinutes: 18 },
+    { id: ids.orderAssigned, referenceCode: 'DQ-3510', customerName: 'Demo Customer C', pickupLabel: 'Demo Hub Delta', pickupLatitude: 29.4001, pickupLongitude: 71.6844, dropoffLabel: 'Demo Zone Beta', dropoffLatitude: 29.401, dropoffLongitude: 71.69, priority: OrderPriority.URGENT, status: OrderStatus.ASSIGNED, requestedAt: new Date('2026-10-28T09:40:00.000Z'), promisedDeliveryAt: new Date('2026-10-28T10:10:00.000Z'), estimatedDeliveryMinutes: 22 },
   ] as const
 
   for (const order of orders) {
     await prisma.order.upsert({
       where: { organizationId_referenceCode: { organizationId: ids.organization, referenceCode: order.referenceCode } },
-      update: { customerName: order.customerName, pickupLabel: order.pickupLabel, dropoffLabel: order.dropoffLabel, priority: order.priority, status: order.status, requestedAt: order.requestedAt, promisedDeliveryAt: order.promisedDeliveryAt, estimatedDeliveryMinutes: order.estimatedDeliveryMinutes },
+      update: { customerName: order.customerName, pickupLabel: order.pickupLabel, pickupLatitude: order.pickupLatitude, pickupLongitude: order.pickupLongitude, dropoffLabel: order.dropoffLabel, dropoffLatitude: order.dropoffLatitude, dropoffLongitude: order.dropoffLongitude, priority: order.priority, status: order.status, requestedAt: order.requestedAt, promisedDeliveryAt: order.promisedDeliveryAt, estimatedDeliveryMinutes: order.estimatedDeliveryMinutes },
       create: { ...order, organizationId: ids.organization },
     })
   }

@@ -1,6 +1,7 @@
 import { Bell, Check, Filter, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { appServices } from '../../services'
+import { notificationService } from '../../services/notification-service'
+import { useAuth } from '../../auth/useAuth'
 import type { AppNotification, NotificationType } from '../../types/dispatch'
 import { Button } from '../ui/Button'
 import { InlineNotice } from '../ui/InlineNotice'
@@ -25,10 +26,11 @@ export function NotificationCenter({ onUnreadCountChange }: { onUnreadCountChang
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [preferences, setPreferences] = useState<readonly { type: NotificationType; enabled: boolean }[]>([])
+  const { csrfToken } = useAuth()
   const load = useCallback(async (nextFilter: NotificationType | 'all' = filter) => {
     setLoading(true)
     try {
-      const [result, savedPreferences] = await Promise.all([appServices.notifications.list(nextFilter === 'all' ? undefined : nextFilter), appServices.notifications.getPreferences()])
+      const [result, savedPreferences] = await Promise.all([notificationService.list(nextFilter === 'all' ? undefined : nextFilter), notificationService.getPreferences()])
       setNotifications(result.notifications)
       setUnreadCount(result.unreadCount)
       setPreferences(savedPreferences)
@@ -41,7 +43,8 @@ export function NotificationCenter({ onUnreadCountChange }: { onUnreadCountChang
     if (notification.readAt) return
     setPendingId(notification.id)
     try {
-      const result = await appServices.notifications.markRead(notification.id)
+      if (!csrfToken) throw new Error('Your session security token is missing. Please sign in again.')
+      const result = await notificationService.markRead(notification.id, csrfToken)
       setNotifications(result.notifications)
       setUnreadCount(result.unreadCount)
       onUnreadCountChange?.(result.unreadCount)
@@ -49,7 +52,10 @@ export function NotificationCenter({ onUnreadCountChange }: { onUnreadCountChang
   }
   const setFilterAndReload = (value: NotificationType | 'all') => { setFilter(value); void load(value) }
   const updatePreference = async (type: NotificationType, enabled: boolean) => {
-    try { setPreferences(await appServices.notifications.savePreference(type, enabled)) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Notification preference could not be saved.') }
+    try {
+      if (!csrfToken) throw new Error('Your session security token is missing. Please sign in again.')
+      setPreferences(await notificationService.savePreference(type, enabled, csrfToken))
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Notification preference could not be saved.') }
   }
   return <section aria-label="Notification center">
     <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><Bell size={17} className="text-brand-primary" aria-hidden="true" /><p className="font-semibold text-text-primary">Operational notifications</p>{unreadCount > 0 && <span className="rounded-full bg-brand-primary px-2 py-0.5 text-[10px] font-bold text-white">{unreadCount} unread</span>}</div><label className="flex items-center gap-1.5 text-xs text-text-secondary"><Filter size={13} aria-hidden="true" /><span className="sr-only">Filter notifications</span><select className="rounded-control border border-border-default bg-white px-2 py-1.5 text-xs" value={filter} onChange={(event) => setFilterAndReload(event.target.value as NotificationType | 'all')}><option value="all">All types</option><option value="order_assigned">Assignments</option><option value="delivery_delay">Delays</option><option value="driver_offline">Driver status</option><option value="delivery_completed">Deliveries</option><option value="incident_escalated">Incidents</option></select></label></div>

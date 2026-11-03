@@ -40,6 +40,9 @@ export interface Driver {
 }
 
 export interface FleetDriver extends Driver {
+  version?: number
+  accountEmail?: string
+  accountStatus?: 'invited' | 'active'
   vehicleLabel: string
   vehicleType: string
   capacity: number
@@ -185,7 +188,8 @@ export interface ImportPreview {
   invalidRows: number
   duplicateRows: number
   errors: readonly { line: number; errors: readonly string[] }[]
-  preview: readonly Record<string, string | number | null>[]
+  duplicates: readonly { line: number; referenceCode: string; externalReference: string | null; reason: 'duplicate_in_file' | 'existing_order' }[]
+  preview: readonly Record<string, string | number | boolean | null>[]
 }
 
 export interface ImportHistoryItem {
@@ -194,6 +198,9 @@ export interface ImportHistoryItem {
   status: string
   duplicatePolicy: string | null
   totalRows: number
+  validRows: number
+  invalidRows: number
+  duplicateRows: number
   importedRows: number
   skippedRows: number
   rejectedRows: number
@@ -202,16 +209,24 @@ export interface ImportHistoryItem {
 }
 
 export interface OperationalReport {
-  window: { from: string | null; to: string | null }
+  window: { from: string | null; to: string | null; period: 'daily' | 'weekly' }
   summary: {
     totalOrders: number
     completedDeliveries: number
     failedDeliveries: number
     averageDeliveryDurationMinutes: number | null
     onTimeDeliveryPercentage: number | null
+    onTimeEvaluatedDeliveries: number
     exceptionCount: number
   }
-
+  periodPerformance: readonly {
+    periodStart: string
+    totalOrders: number
+    completedDeliveries: number
+    failedDeliveries: number
+    averageDeliveryDurationMinutes: number | null
+    onTimeDeliveryPercentage: number | null
+  }[]
   driverPerformance: readonly {
     driverId: string
     name: string
@@ -219,8 +234,26 @@ export interface OperationalReport {
     assigned: number
     completed: number
     failed: number
+    rejected: number
+    completionRate: number | null
     averageDeliveryDurationMinutes: number | null
   }[]
+  dispatchStatistics: {
+    recommendations: number
+    approvals: number
+    rejections: number
+    overrides: number
+    assignments: number
+    completedAssignments: number
+    rejectedAssignments: number
+    averagePickupEtaMinutes: number | null
+  }
+  delayAndExceptions: {
+    delayedDeliveries: number
+    averageDelayMinutes: number | null
+    exceptionCount: number
+    reasons: readonly { reason: string; count: number }[]
+  }
 }
 
 export type AutomationMode = 'disabled' | 'recommend' | 'auto'
@@ -295,10 +328,23 @@ export interface DashboardDispatchRecommendation {
 }
 
 export interface DashboardOverview {
-  dispatchRecommendation: DashboardDispatchRecommendation
+  dispatchRecommendation?: DashboardDispatchRecommendation
   fleetMarkers: readonly FleetMapMarker[]
   metrics: readonly DashboardMetric[]
   recentDeliveries: readonly RecentDelivery[]
+}
+
+export interface DashboardMetrics {
+  totalDrivers: number
+  availableDrivers: number
+  activeDeliveries: number
+  completedDeliveries: number
+  pendingRequests: number
+  onTime: {
+    evaluatedDeliveries: number
+    onTimeDeliveries: number
+    rate: number | null
+  }
 }
 
 export interface RecentDelivery {
@@ -313,10 +359,12 @@ export interface RecentDelivery {
 
 export interface DispatchOrder extends Order {
   customerName: string
+  referenceCode?: string
   requestedLabel: string
 }
 
 export interface OperationsOrder extends DispatchOrder {
+  version: number
   assignedDriverName?: string
   deliveryProof?: {
     completedAt: string
@@ -343,6 +391,7 @@ export interface DispatchRecommendation {
   compatibilityScore: number
   pickupEtaMinutes: number
   factors: readonly AssignmentReason[]
+  heuristicScore?: number
 }
 
 export interface FleetSnapshot {

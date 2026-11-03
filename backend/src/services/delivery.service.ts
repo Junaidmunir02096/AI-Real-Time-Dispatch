@@ -61,6 +61,13 @@ export async function submitDeliveryProof(context: AuthenticationContext, orderI
 
   const savedKeys: string[] = []
   try {
+    const existingOrder = await findDeliveryOrder(prisma, context.user.organization.id, orderId)
+    if (!existingOrder || !existingOrder.assignments.some((assignment) => assignment.driverId === context.user.driverId)) {
+      throw new AppError({ code: 'DRIVER_ORDER_FORBIDDEN', message: 'This order is not assigned to the signed-in driver.', statusCode: 403 })
+    }
+    if (existingOrder.deliveryProof) {
+      throw new AppError({ code: 'DELIVERY_ALREADY_COMPLETED', message: 'This delivery already has proof submitted.', statusCode: 409 })
+    }
     const assignment = await findDriverDeliveryAssignment(prisma, context.user.organization.id, context.user.driverId, orderId)
     if (!assignment) throw new AppError({ code: 'DRIVER_ORDER_FORBIDDEN', message: 'This order is not assigned to the signed-in driver.', statusCode: 403 })
     if (assignment.order.status !== OrderStatus.IN_TRANSIT) {

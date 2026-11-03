@@ -37,6 +37,7 @@ const environmentSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
   LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100).default(5),
+  ORDER_IMPORT_MAX_BODY_BYTES: z.coerce.number().int().min(64 * 1024).max(2 * 1024 * 1024).default(1_250_000),
   POD_STORAGE_DIR: z.string().trim().min(1).default('./storage/private'),
   POD_MAX_FILE_BYTES: z.coerce.number().int().min(1024).max(5 * 1024 * 1024).default(5 * 1024 * 1024),
   COPILOT_PROVIDER_URL: z.string().url().optional(),

@@ -25,6 +25,7 @@ test('driver API supports protected CRUD, filters, activation and assigned-order
     },
   })
   let createdDriverId: string | null = null
+  let createdDriverUserId: string | null = null
   let driverRoleUserId: string | null = null
 
   try {
@@ -37,9 +38,12 @@ test('driver API supports protected CRUD, filters, activation and assigned-order
     const created = await agent
       .post('/api/v1/drivers')
       .set('X-CSRF-Token', csrfToken)
-      .send({ name: 'API Driver Test', status: 'available', vehicleLabel: `TEST-${randomUUID().slice(0, 8)}`, vehicleType: 'Test Vehicle', capacity: 3 })
+      .send({ email: `api-created-driver-${randomUUID()}@dispatchiq.test`, name: 'API Driver Test', status: 'available', vehicleLabel: `TEST-${randomUUID().slice(0, 8)}`, vehicleType: 'Test Vehicle', capacity: 3 })
       .expect(201)
     createdDriverId = created.body.data.id
+    createdDriverUserId = (await prisma.driver.findUniqueOrThrow({ where: { id: created.body.data.id }, select: { userId: true } })).userId
+    assert.equal(created.body.data.accountStatus, 'invited')
+    assert.equal(typeof created.body.data.invitationToken, 'string')
     assert.equal(created.body.data.status, 'available')
     assert.equal(created.body.data.isActive, true)
     assert.equal(created.body.data.currentLocation, null)
@@ -81,6 +85,10 @@ test('driver API supports protected CRUD, filters, activation and assigned-order
       .expect(200)
     assert.equal(activated.body.data.status, 'available')
 
+    await agent.post('/api/v1/auth/accept-invitation').send({ token: created.body.data.invitationToken, password: 'DriverInvite@123' }).expect(200)
+    const driverLogin = await request(app).post('/api/v1/auth/login').send({ email: created.body.data.accountEmail, password: 'DriverInvite@123' }).expect(200)
+    assert.equal(driverLogin.body.data.user.role, 'DRIVER')
+
     const seededAssignedDriver = await prisma.driver.findFirstOrThrow({ where: { organizationId: organization.id, referenceCode: 'DRV-1002' } })
     const assignedOrders = await agent.get(`/api/v1/drivers/${seededAssignedDriver.id}/orders`).expect(200)
     assert.ok(assignedOrders.body.data.some((order: { referenceCode: string }) => order.referenceCode === 'DQ-3479'))
@@ -105,6 +113,7 @@ test('driver API supports protected CRUD, filters, activation and assigned-order
       await prisma.auditLog.deleteMany({ where: { entityType: 'driver', entityId: createdDriverId } })
       await prisma.driver.deleteMany({ where: { id: createdDriverId } })
     }
+    if (createdDriverUserId) await prisma.user.deleteMany({ where: { id: createdDriverUserId } })
     await prisma.session.deleteMany({ where: { userId: admin.id } })
     await prisma.auditLog.deleteMany({ where: { actorUserId: admin.id } })
     if (driverRoleUserId) await prisma.user.deleteMany({ where: { id: driverRoleUserId } })

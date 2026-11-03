@@ -16,7 +16,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "oxlint src tests prisma prisma.config.ts",
     "pretest": "npm run db:generate",
-    "test": "tsx --test tests/**/*.test.ts",
+    "test": "tsx --test --test-concurrency=1 tests/**/*.test.ts",
     "test:watch": "tsx --test --watch tests/**/*.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",

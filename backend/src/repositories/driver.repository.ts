@@ -5,6 +5,7 @@ import type { Prisma } from '../generated/prisma/client.js'
 const activeAssignmentStatuses = [AssignmentStatus.APPROVED, AssignmentStatus.ACTIVE] as const
 
 const driverInclude = {
+  user: { select: { email: true, passwordHash: true } },
   currentLocation: true,
   assignments: {
     where: { status: { in: [...activeAssignmentStatuses] } },

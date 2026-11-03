@@ -189,6 +189,8 @@ model Organization {
   name                    String                   @db.VarChar(160)
   baseCity                String?                  @map("base_city") @db.VarChar(160)
   supportEmail            String?                  @map("support_email") @db.VarChar(320)
+  dispatchPreferences    Json?                    @map("dispatch_preferences")
+  notificationSettings   Json?                    @map("notification_settings")
   createdAt               DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
   users                   User[]
@@ -225,6 +227,8 @@ model User {
   role                UserRole
   isActive            Boolean                  @default(true) @map("is_active")
   passwordHash        String?                  @map("password_hash") @db.Text
+  invitationTokenHash  String?                 @unique @map("invitation_token_hash") @db.Char(64)
+  invitationExpiresAt  DateTime?               @map("invitation_expires_at") @db.Timestamptz(3)
   createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
   organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -249,6 +253,7 @@ model User {
 
   @@unique([organizationId, email])
   @@index([organizationId, role])
+  @@index([invitationExpiresAt])
   @@map("users")
 }
 

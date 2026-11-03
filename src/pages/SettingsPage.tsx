@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, PageLoadingSkeleton } from '../components/ui/St
 import { Switch } from '../components/ui/Switch'
 import { useServiceResource } from '../hooks/useServiceResource'
 import { appServices } from '../services'
+import { useAuth } from '../auth/useAuth'
 import type { CompanySettings, DispatchPreferences, NotificationSettings, WorkspaceSettings } from '../types/dispatch'
 
 type SettingsTab = 'company' | 'dispatch' | 'notifications'
@@ -23,6 +24,9 @@ export function SettingsPage() {
   const [localSettings, setLocalSettings] = useState<WorkspaceSettings | null>(null)
   const [companyErrors, setCompanyErrors] = useState<Partial<Record<keyof CompanySettings, string>>>({})
   const [notice, setNotice] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const { csrfToken } = useAuth()
   const loadSettings = useCallback(() => appServices.settings.get(), [])
   const settingsResource = useServiceResource('workspace-settings', loadSettings)
   const settings = localSettings ?? settingsResource.data
@@ -34,16 +38,34 @@ export function SettingsPage() {
   const updateCompany = (patch: Partial<CompanySettings>) => setLocalSettings((current) => ({ ...(current ?? settings), company: { ...(current ?? settings).company, ...patch } }))
   const updateDispatch = (patch: Partial<DispatchPreferences>) => setLocalSettings((current) => ({ ...(current ?? settings), dispatch: { ...(current ?? settings).dispatch, ...patch } }))
   const updateNotifications = (patch: Partial<NotificationSettings>) => setLocalSettings((current) => ({ ...(current ?? settings), notifications: { ...(current ?? settings).notifications, ...patch } }))
-  const saveCompany = (event: React.FormEvent<HTMLFormElement>) => {
+  const saveCompany = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const errors: Partial<Record<keyof CompanySettings, string>> = {}
     if (!settings.company.companyName.trim()) errors.companyName = 'Enter a company name.'
     if (!settings.company.supportEmail.includes('@')) errors.supportEmail = 'Enter a valid support email.'
     if (Object.keys(errors).length) { setCompanyErrors(errors); return }
-    setNotice('Company information saved locally.')
+    if (!csrfToken) { setSaveError('Your session is not ready for this change. Please sign in again.'); return }
+    setSaving(true); setSaveError(null)
+    try { const saved = await appServices.settings.saveCompany(settings.company, csrfToken); setLocalSettings((current) => ({ ...(current ?? settings), company: saved })); setNotice('Company information saved.') }
+    catch (error) { setSaveError(error instanceof Error ? error.message : 'Company information could not be saved.') }
+    finally { setSaving(false) }
   }
-  const saveDispatch = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); setNotice('Dispatch preferences saved locally.') }
-  const saveNotifications = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); setNotice('Notification preferences saved locally.') }
+  const saveDispatch = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!csrfToken) { setSaveError('Your session is not ready for this change. Please sign in again.'); return }
+    setSaving(true); setSaveError(null)
+    try { const saved = await appServices.settings.saveDispatch(settings.dispatch, csrfToken); setLocalSettings((current) => ({ ...(current ?? settings), dispatch: saved })); setNotice('Dispatch preferences saved.') }
+    catch (error) { setSaveError(error instanceof Error ? error.message : 'Dispatch preferences could not be saved.') }
+    finally { setSaving(false) }
+  }
+  const saveNotifications = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!csrfToken) { setSaveError('Your session is not ready for this change. Please sign in again.'); return }
+    setSaving(true); setSaveError(null)
+    try { const saved = await appServices.settings.saveNotifications(settings.notifications, csrfToken); setLocalSettings((current) => ({ ...(current ?? settings), notifications: saved })); setNotice('Notification preferences saved.') }
+    catch (error) { setSaveError(error instanceof Error ? error.message : 'Notification preferences could not be saved.') }
+    finally { setSaving(false) }
+  }
 
   return <section aria-labelledby="settings-title">
     <header className="min-h-[84px]">
@@ -51,6 +73,7 @@ export function SettingsPage() {
       <p className="mt-2 text-[13px] text-text-secondary">Manage company, dispatch, and notification preferences for this demo workspace.</p>
     </header>
     {notice && <InlineNotice onDismiss={() => setNotice(null)}>{notice}</InlineNotice>}
+    {saveError && <InlineNotice tone="danger" onDismiss={() => setSaveError(null)}>{saveError}</InlineNotice>}
     <div className="grid gap-[18px] xl:grid-cols-[235px_minmax(0,1fr)]">
       <Card className="h-fit" padding="sm">
         <nav className="grid gap-1" aria-label="Settings sections">
@@ -68,7 +91,7 @@ export function SettingsPage() {
             <Input label="Support email" type="email" value={settings.company.supportEmail} error={companyErrors.supportEmail} onChange={(event) => { updateCompany({ supportEmail: event.target.value }); setCompanyErrors((current) => ({ ...current, supportEmail: undefined })) }} />
             <Input label="Base city" value={settings.company.baseCity} onChange={(event) => updateCompany({ baseCity: event.target.value })} />
           </div>
-          <Button type="submit" className="mt-7"><Save size={16} aria-hidden="true" />Save company info</Button>
+          <Button type="submit" className="mt-7" isLoading={saving}><Save size={16} aria-hidden="true" />Save company info</Button>
         </form>}
         {tab === 'dispatch' && <form onSubmit={saveDispatch}>
           <header><h2 className="text-[20px] font-bold text-text-primary">Dispatch preferences</h2><p className="mt-1 text-sm text-text-secondary">These controls affect only local demo behavior.</p></header>
@@ -80,7 +103,7 @@ export function SettingsPage() {
             </div>
             <div className="p-4"><Input label="Service area label" value={settings.dispatch.serviceArea} onChange={(event) => updateDispatch({ serviceArea: event.target.value })} /></div>
           </div>
-          <Button type="submit" className="mt-7"><Save size={16} aria-hidden="true" />Save dispatch preferences</Button>
+          <Button type="submit" className="mt-7" isLoading={saving}><Save size={16} aria-hidden="true" />Save dispatch preferences</Button>
         </form>}
         {tab === 'notifications' && <form onSubmit={saveNotifications}>
           <header><h2 className="text-[20px] font-bold text-text-primary">Notification settings</h2><p className="mt-1 text-sm text-text-secondary">Choose which mock workspace events should surface in the UI.</p></header>
@@ -90,7 +113,7 @@ export function SettingsPage() {
             <div className="flex items-center justify-between gap-5 p-4"><div><h3 className="text-sm font-semibold text-text-primary">Daily summary</h3><p className="mt-1 text-xs text-text-secondary">Include a simulated daily performance digest.</p></div><Switch label="Toggle daily summary" checked={settings.notifications.dailySummary} onCheckedChange={(dailySummary) => updateNotifications({ dailySummary })} /></div>
             <label className="grid gap-1.5 p-4 text-sm font-medium text-text-primary" htmlFor="notification-channel">Preferred channel<select id="notification-channel" value={settings.notifications.channel} onChange={(event) => updateNotifications({ channel: event.target.value as NotificationSettings['channel'] })} className="h-11 rounded-control border border-border-default bg-white px-3.5 text-sm font-normal outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-brand-primary"><option value="in_app">In-app notifications</option><option value="email">Email digest (simulated)</option></select></label>
           </div>
-          <Button type="submit" className="mt-7"><Save size={16} aria-hidden="true" />Save notification settings</Button>
+          <Button type="submit" className="mt-7" isLoading={saving}><Save size={16} aria-hidden="true" />Save notification settings</Button>
         </form>}
       </Card>
     </div>

@@ -84,5 +84,6 @@ export const acceptOwnAssignment: RequestHandler = async (request, response) => 
       status: input.action === 'accept' ? 'on_trip' : 'available',
     })
   }
+  broadcastOrderStatus(context.user.organization.id, { orderId, status: result.orderStatus, version: result.version })
   sendSuccess(request, response, result)
 }

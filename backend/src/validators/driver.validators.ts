@@ -6,6 +6,7 @@ export const driverStatusSchema = z.enum(['available', 'on_trip', 'offline'])
 export const driverParamsSchema = z.object({ driverId: z.string().uuid() })
 
 export const createDriverBodySchema = z.object({
+  email: z.string().trim().email().max(320).transform((email) => email.toLowerCase()),
   name: z.string().trim().min(2).max(160),
   status: driverStatusSchema.exclude(['on_trip']).default('available'),
   vehicleLabel: z.string().trim().min(2).max(80),

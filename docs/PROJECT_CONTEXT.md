@@ -50,18 +50,26 @@ Version numbers describe the currently installed package manifest and may evolve
 - Argon2id password hashing, opaque PostgreSQL sessions, HttpOnly cookies, CSRF protection, login throttling, and ADMIN/DISPATCHER/DRIVER authorization foundations.
 - React login and access-denied screens, in-memory authentication state, refresh restoration, protected dashboard routes, and logout.
 - Authenticated PostgreSQL-backed APIs for driver CRUD/activation, order CRUD/cancellation/status history, and dashboard metrics, including pagination, filtering, sorting, optimistic versions, audit logs, and legal state validation.
+- Database-backed driver onboarding: admins create a driver profile with a unique email, receive a one-time expiring invitation link, and drivers set their own password before entering the driver portal.
 
 ### Current data flow
 
 1. Pages call the `appServices` composition point.
-2. `appServices` always resolves to `mockServices` today.
-3. Mock services read deterministic datasets from `src/data`.
+2. `appServices` resolves to the authenticated REST adapter when `VITE_DATA_SOURCE=rest`; mock services are available only when mock mode is explicitly selected.
+3. Mock services read deterministic datasets from `src/data` and are not a silent fallback for REST failures.
 4. `useServiceResource` exposes loading, error, and resolved data.
-5. Several page mutations are local UI updates and are not persisted through the service layer.
+5. The Dispatch Center is an implemented vertical-slice exception: its queue, recommendation, order creation, and approval use authenticated PostgreSQL APIs; notification data uses the persisted notification API and Socket.IO event projection.
+6. The Orders page and Driver Portal now use authenticated PostgreSQL APIs. Orders refresh from authoritative state after realtime status events; other page mutations remain local until migrated.
+7. The Dashboard metric cards now consume the authenticated PostgreSQL dashboard aggregate endpoint in REST mode. The dashboard map, recommendation panel, and recent-delivery details remain explicitly empty until their dedicated persisted contracts are integrated.
+8. The Fleet page consumes the authenticated fleet tracking snapshot, validates GPS coordinates and timestamps at the browser boundary, refreshes after Socket.IO reconnects, and labels online, stale, and offline locations separately.
+9. Analytics consumes the authenticated operational report API in REST mode, supports bounded date ranges, displays persisted delivery/driver/dispatch/exception aggregates, and exports the authorized report as CSV.
+10. Incident Center and At-Risk Deliveries consume authenticated PostgreSQL incident and rule-based delay-risk endpoints in REST mode. Scan, recovery decision, and acknowledgement commands include CSRF protection; duplicate recommendations and stale picked-up reassignment recommendations are rejected by the backend.
+11. Automation Center consumes authenticated PostgreSQL automation policies and run history in REST mode. Policy updates, pause/resume, and emergency stop include CSRF protection, persist audit records, and use database uniqueness for retry-safe automation event keys. General company and notification settings remain local until their backend contracts are implemented.
+12. Workspace Company, Dispatch, and Notification settings now use authenticated, organization-scoped REST endpoints backed by PostgreSQL. Settings mutations validate input, require CSRF, and create audit records; settings are restored after refresh.
 
-`VITE_DATA_SOURCE=rest` does not activate REST. There is no concrete HTTP client, authentication flow, cache/query layer, or Socket.IO client in this repository.
+`VITE_DATA_SOURCE=rest` activates the concrete authenticated HTTP adapter. REST failures are surfaced to the page rather than replaced with mock data. Socket.IO remains an event projection with authoritative REST refreshes.
 
-The backend persistence, dashboard authentication, and driver/order/dashboard APIs are implemented. The React operational pages still use mock services after login and require a separate integration phase before PostgreSQL data appears in the UI.
+The backend persistence, dashboard authentication, and driver/order/dashboard APIs are implemented. Dispatch Center, Orders, Drivers, Driver Portal, and notifications now consume backend data; the remaining operational pages still require incremental migration.
 
 ## Main domain entities
 
@@ -81,7 +89,7 @@ The TypeScript source of truth is currently `src/types/dispatch.ts` plus service
 - Dispatch recommendation/assignment and settings business REST endpoints
 - PostGIS or another geospatial strategy if later query requirements justify it
 - Expanded resource-level authorization as business endpoints are introduced
-- Socket.IO tracking and operational events
+- Expanded Socket.IO tracking and operational events beyond order-status and notification projections
 - Real geospatial map, route/travel-time provider, and location freshness processing
 - Concurrency-safe assignment and complete order/driver state machines
 - Python/FastAPI inference service
@@ -102,11 +110,11 @@ Planned choices require an approved architecture phase and may change after feas
 
 ## Current limitations and risks
 
-- No operational frontend API connection, dispatch recommendation/assignment API, realtime transport, ML code, or mobile app. Driver/order/dashboard endpoints enforce resource-level organization and role boundaries.
+- Most operational pages still use mock services. Dispatch Center, Orders, Drivers, Fleet, Analytics, Incident Center, Delay Risk, Automation Center, Driver Portal, notifications, and Dashboard metrics are connected to authenticated backend APIs; order-status, notification, duty, and location refresh delivery are available through the authenticated Socket.IO server. Driver assignment acceptance/rejection, version-aware refresh, reconnect refresh, incident deduplication, automation run idempotency, and concurrent approval conflict handling are implemented and tested. Delay risk remains rule-based; ML code and the mobile app remain unimplemented.
 - Backend API/repository tests exist; frontend component/E2E tests and coverage tooling do not.
 - No Figma source, Figma URL, exported design specification, or comparison screenshots were found. The working frontend is the current visual reference until design evidence is supplied.
 - The map is simulated and uses UI percentages rather than latitude/longitude rendering.
-- Mutation behavior is split between service definitions and page-local implementations, which must be unified during API migration.
+- Most operational pages still use mock services, but the Drivers directory, Orders page, Driver Portal, and driver onboarding flow are connected to PostgreSQL and survive browser refresh.
 - Repeated hard-coded timestamps/date labels and zero coordinates are demo fixtures, not live data.
 - No frontend error boundary, protected routes, session lifecycle, or server-state cache is implemented.
 - API and Socket environment values can be configured even though no real clients consume them; UI and docs must not imply connectivity.

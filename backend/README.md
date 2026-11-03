@@ -112,6 +112,10 @@ GET  /api/v1/auth/me
 - Dashboard access allows `ADMIN` and `DISPATCHER`; `DRIVER` remains backend-ready for the future mobile application.
 - Role changes are not exposed through any public endpoint.
 
+### Driver account onboarding
+
+An administrator creates a driver profile with the driver's email address. The API creates the linked `DRIVER` user without a temporary password and returns a single-use invitation token that expires after 24 hours. The admin sends the generated invitation URL to the driver through a trusted channel. The driver opens it, chooses a password of at least 12 characters, and can then sign in at `/driver`. Plaintext passwords are never generated, emailed, or stored by the system. Reusing an invitation or using an expired invitation is rejected.
+
 ## Driver, order, and dashboard APIs
 
 All endpoints below require an authenticated ADMIN or DISPATCHER unless noted. Cookie-authenticated mutations also require `X-CSRF-Token`.

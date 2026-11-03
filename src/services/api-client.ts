@@ -1,9 +1,10 @@
-import type { ApiClient, ApiRequest, ApiResponse } from './api-contract'
+import type { ApiClient, ApiPageMeta, ApiRequest, ApiResponse } from './api-contract'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1'
 
 const handleResponse = async <T>(response: Response): Promise<ApiResponse<T>> => {
-  const data = await response.json().catch(() => ({}))
+  const data = await response.json().catch(() => ({})) as { data?: unknown; error?: { code?: string; message?: string }; message?: string; meta?: unknown }
+  const errorMessage = data.error?.message ?? data.message
 
   if (response.status === 401) {
     throw new Error('Authentication required. Please log in again.', { cause: { status: 401, code: 'AUTHENTICATION_REQUIRED' } })
@@ -18,14 +19,20 @@ const handleResponse = async <T>(response: Response): Promise<ApiResponse<T>> =>
   }
 
   if (response.status === 409) {
-    throw new Error(data.message || 'Conflict. The data has changed. Refresh and try again.', { cause: { status: 409, code: 'ORDER_VERSION_CONFLICT' } })
+    throw new Error(errorMessage || 'Conflict. The data has changed. Refresh and try again.', { cause: { status: 409, code: data.error?.code ?? 'CONFLICT' } })
   }
 
   if (!response.ok) {
-    throw new Error(data.message || 'Request failed.', { cause: { status: response.status } })
+    throw new Error(errorMessage || 'Request failed.', { cause: { status: response.status, code: data.error?.code } })
   }
 
-  return { body: { data: data.data ?? data, meta: data.meta }, status: response.status }
+  return {
+    body: {
+      data: (data.data ?? data) as T,
+      meta: data.meta as ApiPageMeta | undefined,
+    },
+    status: response.status,
+  }
 }
 
 export class RestApiClient implements ApiClient {
@@ -35,6 +42,7 @@ export class RestApiClient implements ApiClient {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        ...request.headers,
       },
       ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
     }

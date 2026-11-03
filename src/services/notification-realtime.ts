@@ -6,9 +6,34 @@ export interface NotificationRealtimeEvent extends AppNotification {
   unreadCount: number
 }
 
-export function subscribeToNotifications(onNotification: (event: NotificationRealtimeEvent) => void) {
-  if (environment.dataSource !== 'rest') return () => undefined
+interface OrderStatusRealtimeEvent {
+  orderId: string
+  status: string
+  version: number
+}
+
+export function shouldRefreshForOrderEvent(currentVersion: number | undefined, eventVersion: number) {
+  return currentVersion === undefined || eventVersion > currentVersion
+}
+
+function createAuthenticatedSocket() {
   const socket = io(environment.socketUrl, { withCredentials: true, transports: ['websocket', 'polling'], reconnectionAttempts: 5 })
+  return socket
+}
+
+export function subscribeToNotifications(onNotification: (event: NotificationRealtimeEvent) => void) {
+  const socket = createAuthenticatedSocket()
   socket.on('notification:created', onNotification)
+  return () => { socket.disconnect() }
+}
+
+export function subscribeToOrderStatus(onStatus: (event: OrderStatusRealtimeEvent) => void, onReconnect?: () => void) {
+  const socket = createAuthenticatedSocket()
+  let hasConnected = false
+  socket.on('connect', () => {
+    if (hasConnected) onReconnect?.()
+    hasConnected = true
+  })
+  socket.on('order:status.updated', onStatus)
   return () => { socket.disconnect() }
 }

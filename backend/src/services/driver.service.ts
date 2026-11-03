@@ -1,6 +1,7 @@
+import { createHash, randomBytes } from 'node:crypto'
 import { prisma } from '../database/prisma.js'
 import { AppError } from '../errors/app-error.js'
-import { DriverStatus, OrderStatus } from '../generated/prisma/enums.js'
+import { DriverStatus, OrderStatus, UserRole } from '../generated/prisma/enums.js'
 import { createAuditLog } from '../repositories/audit.repository.js'
 import { countActiveDriverAssignments, countDriverDeliveriesSince, createDriverRecord, findDriverById, listDriverOrders, listDrivers, updateDriverRecord } from '../repositories/driver.repository.js'
 import { createReferenceCode } from '../utils/reference-code.js'
@@ -32,6 +33,8 @@ type DriverRecord = NonNullable<Awaited<ReturnType<typeof findDriverById>>>
 
 const driverNotFound = () => new AppError({ code: 'DRIVER_NOT_FOUND', message: 'Driver was not found.', statusCode: 404 })
 const versionConflict = () => new AppError({ code: 'DRIVER_VERSION_CONFLICT', message: 'Driver data changed. Refresh and try again.', statusCode: 409 })
+const invitationLifetimeMilliseconds = 24 * 60 * 60 * 1000
+const hashInvitationToken = (token: string) => createHash('sha256').update(token).digest('hex')
 
 const toDriverDto = (driver: DriverRecord, deliveriesToday: number) => {
   const activeOrders = driver.assignments.map((assignment) => ({
@@ -43,6 +46,8 @@ const toDriverDto = (driver: DriverRecord, deliveriesToday: number) => {
 
   return {
     id: driver.id,
+    accountEmail: driver.user?.email ?? null,
+    accountStatus: driver.user?.passwordHash ? 'active' : 'invited',
     referenceCode: driver.referenceCode,
     name: driver.name,
     initials: driver.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase(),
@@ -98,10 +103,23 @@ export async function getDriver(context: AuthenticationContext, driverId: string
 }
 
 export async function createDriver(context: AuthenticationContext, input: CreateDriverInput, requestId: string) {
+  const rawInvitationToken = randomBytes(32).toString('base64url')
   try {
-    return await prisma.$transaction(async (transaction) => {
+    const result = await prisma.$transaction(async (transaction) => {
+      const invitationExpiresAt = new Date(Date.now() + invitationLifetimeMilliseconds)
+      const user = await transaction.user.create({
+        data: {
+          organizationId: context.user.organization.id,
+          email: input.email,
+          displayName: input.name,
+          role: UserRole.DRIVER,
+          invitationTokenHash: hashInvitationToken(rawInvitationToken),
+          invitationExpiresAt,
+        },
+      })
       const driver = await createDriverRecord(transaction, {
         organizationId: context.user.organization.id,
+        userId: user.id,
         referenceCode: createReferenceCode('DRV'),
         name: input.name,
         status: apiToDriverStatus[input.status],
@@ -118,11 +136,12 @@ export async function createDriver(context: AuthenticationContext, input: Create
         requestId,
         details: { referenceCode: driver.referenceCode },
       })
-      return toDriverDto(driver, 0)
+      return { driver: toDriverDto(driver, 0), invitationExpiresAt: invitationExpiresAt.toISOString() }
     })
+    return { ...result.driver, invitationToken: rawInvitationToken, invitationExpiresAt: result.invitationExpiresAt, accountStatus: 'invited' as const, accountEmail: input.email }
   } catch (error) {
     if (hasPrismaErrorCode(error, 'P2002')) {
-      throw new AppError({ code: 'DRIVER_CONFLICT', message: 'A driver with that vehicle identifier already exists.', statusCode: 409 })
+      throw new AppError({ code: 'DRIVER_CONFLICT', message: 'A driver with that email or vehicle identifier already exists.', statusCode: 409 })
     }
     throw error
   }

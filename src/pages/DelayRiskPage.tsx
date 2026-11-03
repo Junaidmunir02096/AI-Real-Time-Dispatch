@@ -6,6 +6,7 @@ import { ErrorState, PageLoadingSkeleton } from '../components/ui/States'
 import { InlineNotice } from '../components/ui/InlineNotice'
 import { useServiceResource } from '../hooks/useServiceResource'
 import { appServices } from '../services'
+import { useAuth } from '../auth/useAuth'
 import type { DelayRiskLevel, DelayRiskPrediction } from '../types/dispatch'
 
 const riskClasses: Record<DelayRiskLevel, string> = {
@@ -17,14 +18,25 @@ const riskClasses: Record<DelayRiskLevel, string> = {
 
 export function DelayRiskPage() {
   const [notice, setNotice] = useState<string | null>(null)
+  const { csrfToken } = useAuth()
   const load = useCallback(() => appServices.delayRisks.list(), [])
   const risks = useServiceResource('delay-risk-predictions', load)
   const scan = async () => {
-    try { await appServices.delayRisks.scan(); setNotice('Delay-risk scan completed. Cooldown rules suppress repeated warnings.'); void risks.reload() }
+    try {
+      if (!csrfToken) { setNotice('Your session is not ready for this command. Please sign in again.'); return }
+      await appServices.delayRisks.scan(csrfToken)
+      setNotice('Delay-risk scan completed. Cooldown rules suppress repeated warnings.')
+      void risks.reload()
+    }
     catch (error) { setNotice(error instanceof Error ? error.message : 'Delay-risk scan failed.') }
   }
   const acknowledge = async (predictionId: string) => {
-    try { await appServices.delayRisks.acknowledge(predictionId); setNotice('Risk acknowledged and recorded.'); void risks.reload() }
+    try {
+      if (!csrfToken) { setNotice('Your session is not ready for this command. Please sign in again.'); return }
+      await appServices.delayRisks.acknowledge(predictionId, csrfToken)
+      setNotice('Risk acknowledged and recorded.')
+      void risks.reload()
+    }
     catch (error) { setNotice(error instanceof Error ? error.message : 'Risk acknowledgement failed.') }
   }
   if (risks.loading) return <PageLoadingSkeleton rows={3} />
