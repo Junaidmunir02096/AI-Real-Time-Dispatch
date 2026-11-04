@@ -203,6 +203,7 @@ export const mockServices: AppServices = {
   notifications: {
     async list() { return { notifications: mockNotifications, unreadCount: mockNotifications.filter((notification) => !notification.readAt).length } },
     async markRead(notificationId: string) { mockNotifications = mockNotifications.map((notification) => notification.id === notificationId ? { ...notification, readAt: new Date().toISOString() } : notification); return { notifications: mockNotifications, unreadCount: mockNotifications.filter((notification) => !notification.readAt).length } },
+    async markAllRead() { mockNotifications = mockNotifications.map((notification) => notification.readAt ? notification : { ...notification, readAt: new Date().toISOString() }); return { notifications: mockNotifications, unreadCount: 0 } },
     async getPreferences() { return ['order_assigned', 'assignment_accepted', 'assignment_rejected', 'delivery_delay', 'driver_offline', 'delivery_completed', 'incident_escalated'].map((type) => ({ type: type as NotificationType, enabled: true })) },
     async savePreference(type: NotificationType, enabled: boolean) { return [{ type, enabled }] },
   },

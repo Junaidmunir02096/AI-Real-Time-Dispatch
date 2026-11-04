@@ -1,7 +1,6 @@
 import type { Server as HttpServer } from 'node:http'
 import { Server, type Socket } from 'socket.io'
 import { env } from '../config/env.js'
-import { UserRole } from '../generated/prisma/enums.js'
 import { authenticateSession } from '../services/auth.service.js'
 import type { AuthenticationContext } from '../types/auth.js'
 import { logger } from '../utils/logger.js'
@@ -127,5 +126,3 @@ export async function closeRealtimeServer() {
   if (!server) return
   await new Promise<void>((resolve) => server.close(() => resolve()))
 }
-
-export const isOperationsRole = (role: UserRole) => role === UserRole.ADMIN || role === UserRole.DISPATCHER

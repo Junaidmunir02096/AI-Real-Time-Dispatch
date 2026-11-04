@@ -42,11 +42,15 @@ export function OrdersPage() {
 
   useEffect(() => {
     let isCurrent = true
-    loadOrders().catch((loadError: unknown) => {
-      if (isCurrent) setError(loadError instanceof Error ? loadError.message : 'Unable to load orders.')
-    }).finally(() => {
-      if (isCurrent) setIsLoading(false)
-    })
+    void (async () => {
+      try {
+        await loadOrders()
+      } catch (loadError: unknown) {
+        if (isCurrent) setError(loadError instanceof Error ? loadError.message : 'Unable to load orders.')
+      } finally {
+        if (isCurrent) setIsLoading(false)
+      }
+    })()
     return () => { isCurrent = false }
   }, [loadOrders])
 
