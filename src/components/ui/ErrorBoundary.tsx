@@ -31,6 +31,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   reset = () => {
+    const message = this.state.error?.message?.toLowerCase() ?? ''
+    if (message.includes('dynamically imported module') || message.includes('failed to fetch')) {
+      window.location.reload()
+      return
+    }
     this.setState({ error: null })
   }
 

@@ -43,13 +43,24 @@ export const dispatchService = {
     return data.map(parseOrder)
   },
   async createOrder(input: CreateOrderInput, csrfToken: string) {
-    const raw = await browserApiRequest('/orders', { method: 'POST', body: JSON.stringify({
-      customerName: input.customerName,
-      priority: input.priority,
-      estimatedDeliveryMinutes: 20,
-      pickup: { label: input.pickupLabel },
-      dropoff: { label: input.dropoffLabel },
-    }) }, csrfToken)
+    const raw = await browserApiRequest('/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        customerName: input.customerName,
+        priority: input.priority,
+        estimatedDeliveryMinutes: 20,
+        pickup: {
+          label: input.pickupLabel,
+          ...(input.pickupLatitude !== undefined && { latitude: input.pickupLatitude }),
+          ...(input.pickupLongitude !== undefined && { longitude: input.pickupLongitude }),
+        },
+        dropoff: {
+          label: input.dropoffLabel,
+          ...(input.dropoffLatitude !== undefined && { latitude: input.dropoffLatitude }),
+          ...(input.dropoffLongitude !== undefined && { longitude: input.dropoffLongitude }),
+        },
+      }),
+    }, csrfToken)
     return parseOrder(raw)
   },
   async getRecommendation(orderId: string): Promise<DispatchRecommendation> {

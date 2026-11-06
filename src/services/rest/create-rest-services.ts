@@ -77,12 +77,14 @@ export function createRestServices(client: ApiClient): AppServices {
             status: order.status as 'in_transit' | 'delivered',
           }))
 
+        const busyDrivers = Math.max(0, metrics.totalDrivers - metrics.availableDrivers)
+
         return {
           metrics: [
-            { id: 'activeDeliveries', label: 'Active Deliveries', value: String(metrics.activeDeliveries), trend: `${metrics.pendingRequests} pending`, trendDirection: 'neutral' as const },
-            { id: 'onlineDrivers', label: 'Available Drivers', value: `${metrics.availableDrivers}/${metrics.totalDrivers}`, trend: 'From persisted driver status', trendDirection: 'neutral' as const },
-            { id: 'averageEta', label: 'Completed Deliveries', value: String(metrics.completedDeliveries), trend: 'Persisted order records', trendDirection: 'neutral' as const },
-            { id: 'onTimeRate', label: 'On-time Rate', value: metrics.onTime.rate === null ? '—' : `${metrics.onTime.rate}%`, trend: `${metrics.onTime.evaluatedDeliveries} evaluated`, trendDirection: 'neutral' as const },
+            { id: 'activeDeliveries', label: 'Active Deliveries', value: String(metrics.activeDeliveries), trend: `${metrics.pendingRequests} pending requests`, trendDirection: 'neutral' as const },
+            { id: 'onlineDrivers', label: 'Online Drivers', value: `${metrics.availableDrivers}/${metrics.totalDrivers}`, trend: `${metrics.availableDrivers} available / ${busyDrivers} on trip`, trendDirection: 'neutral' as const },
+            { id: 'averageEta', label: 'Completed Deliveries', value: String(metrics.completedDeliveries), trend: 'Live database records', trendDirection: 'neutral' as const },
+            { id: 'onTimeRate', label: 'On-Time Rate', value: metrics.onTime.rate === null ? '—' : `${metrics.onTime.rate}%`, trend: metrics.onTime.rate === null ? 'No delivered orders yet' : `${metrics.onTime.evaluatedDeliveries} evaluated`, trendDirection: metrics.onTime.rate === null ? ('neutral' as const) : ('positive' as const) },
           ],
           fleetMarkers: fleetSnapshot?.markers ?? [],
           recentDeliveries,

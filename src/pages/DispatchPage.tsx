@@ -19,6 +19,8 @@ export function DispatchPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { csrfToken } = useAuth()
 
+  const handleCloseCreateOrder = useCallback(() => setIsCreateOrderOpen(false), [])
+
   const loadQueue = useCallback(() => dispatchService.listPendingOrders(), [])
   const loadDriverDirectory = useCallback(() => driverDirectoryService.list(), [])
   const queue = useServiceResource('dispatch-queue', loadQueue)
@@ -38,7 +40,7 @@ export function DispatchPage() {
     }
     setIsSubmitting(true)
     try {
-      const createdOrder = await dispatchService.createOrder({ customerName: draft.customerName, priority: draft.priority, pickupLabel: draft.pickup, dropoffLabel: draft.dropoff }, csrfToken)
+      const createdOrder = await dispatchService.createOrder({ customerName: draft.customerName, priority: draft.priority, pickupLabel: draft.pickup, pickupLatitude: draft.pickupLatitude, pickupLongitude: draft.pickupLongitude, dropoffLabel: draft.dropoff, dropoffLatitude: draft.dropoffLatitude, dropoffLongitude: draft.dropoffLongitude }, csrfToken)
       setSelectedOrderId(createdOrder.id)
       setIsCreateOrderOpen(false)
       await queue.reload()
@@ -145,7 +147,7 @@ export function DispatchPage() {
 
       <CreateOrderModal
         isOpen={isCreateOrderOpen}
-        onClose={() => setIsCreateOrderOpen(false)}
+        onClose={handleCloseCreateOrder}
         onCreate={(draft) => void createOrder(draft)}
       />
     </section>

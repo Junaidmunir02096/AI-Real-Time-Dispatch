@@ -16,6 +16,11 @@ export interface CreateOrderInput {
   dropoffLabel: string
   pickupLabel: string
   priority: OrderPriority
+  /** Coordinates captured when the user selects a suggestion from location autocomplete */
+  dropoffLatitude?: number
+  dropoffLongitude?: number
+  pickupLatitude?: number
+  pickupLongitude?: number
 }
 
 export type UpdateOrderInput = Partial<CreateOrderInput>

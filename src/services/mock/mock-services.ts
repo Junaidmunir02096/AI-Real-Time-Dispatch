@@ -1,20 +1,20 @@
 import { analyticsSummary, driverUtilization, performanceTrends } from '../../data/mock-analytics-data'
 import { dashboardDispatchRecommendation, fleetMapMarkers as dashboardFleetMarkers, recentDeliveries } from '../../data/mock-dashboard-data'
 import { dispatchCenterInitialOrders, getDispatchRecommendation } from '../../data/mock-dispatch-center-data'
-import { dashboardMetrics } from '../../data/mock-dispatch-data'
 import { fleetDrivers, fleetMapMarkers } from '../../data/mock-fleet-data'
 import { initialOperationsOrders } from '../../data/mock-orders-data'
 import { initialWorkspaceSettings } from '../../data/mock-settings-data'
-import type { AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationWorkflow, CopilotAnswer, DelayRiskPrediction, DispatchOrder, FleetDriver, ImportHistoryItem, ImportPreview, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RoutePlanRecommendation } from '../../types/dispatch'
+import type { AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationWorkflow, CopilotAnswer, DashboardMetric, DelayRiskPrediction, DispatchOrder, FleetDriver, ImportHistoryItem, ImportPreview, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RoutePlanRecommendation } from '../../types/dispatch'
 import type { AppServices, AssignmentApprovalInput, CreateDriverInput, CreateOrderInput, UpdateDriverInput, UpdateOrderInput } from '../contracts'
 import { ServiceError } from '../errors'
 
 let mockOrderSequence = 3800
 let mockDriverSequence = 100
+let mockOrders: OperationsOrder[] = [...initialOperationsOrders]
 
 const routeRecommendationFor = (driverId: string): RoutePlanRecommendation => {
   const driver = fleetDrivers.find((candidate) => candidate.id === driverId)
-  const assigned = initialOperationsOrders.filter((order) => order.assignedDriverName === driver?.name && (order.status === 'assigned' || order.status === 'in_transit'))
+  const assigned = mockOrders.filter((order) => order.assignedDriverName === driver?.name && (order.status === 'assigned' || order.status === 'in_transit'))
   const proposed = [...assigned].sort((left, right) => (left.priority === 'urgent' ? -1 : right.priority === 'urgent' ? 1 : left.requestedAt.localeCompare(right.requestedAt)))
   const stops = proposed.flatMap((order, index) => {
     const pickup = order.status === 'in_transit' ? [] : [{ etaMinutes: index * 6 + 4, kind: 'pickup' as const, label: order.pickup.label, orderId: order.id, sequence: 0 }]
@@ -31,7 +31,6 @@ const routeRecommendationFor = (driverId: string): RoutePlanRecommendation => {
     totalDistanceKm: Number((proposed.length * 4.2).toFixed(2)),
     totalDurationMinutes: proposed.length * 12,
   }
-
 }
 
 let mockIncident: OperationalIncident = {
@@ -65,7 +64,7 @@ let mockNotifications: AppNotification[] = [{
 const locationFromLabel = (label: string) => ({ latitude: 0, longitude: 0, label })
 
 const requireOperationsOrder = (orderId: string) => {
-  const order = initialOperationsOrders.find((candidate) => candidate.id === orderId)
+  const order = mockOrders.find((candidate) => candidate.id === orderId)
   if (!order) throw new ServiceError(`Order ${orderId} was not found in the mock service.`, { code: 'ORDER_NOT_FOUND', status: 404 })
   return order
 }
@@ -132,17 +131,63 @@ export const mockServices: AppServices = {
   },
   dashboard: {
     async getMetrics() {
+      const availableDrivers = fleetDrivers.filter((driver) => driver.status === 'available').length
+      const activeDeliveries = mockOrders.filter((o) => o.status === 'in_transit' || o.status === 'assigned').length
+      const completedDeliveries = mockOrders.filter((o) => o.status === 'delivered').length
+      const pendingRequests = mockOrders.filter((o) => o.status === 'unassigned').length
       return {
         totalDrivers: fleetDrivers.length,
-        availableDrivers: fleetDrivers.filter((driver) => driver.status === 'available').length,
-        activeDeliveries: dashboardMetrics.find((metric) => metric.id === 'activeDeliveries') ? Number(dashboardMetrics.find((metric) => metric.id === 'activeDeliveries')?.value ?? 0) : 0,
-        completedDeliveries: recentDeliveries.filter((delivery) => delivery.status === 'delivered').length,
-        pendingRequests: dispatchCenterInitialOrders.filter((order) => order.status === 'unassigned').length,
-        onTime: { evaluatedDeliveries: recentDeliveries.length, onTimeDeliveries: recentDeliveries.filter((delivery) => delivery.status === 'delivered').length, rate: null },
+        availableDrivers,
+        activeDeliveries,
+        completedDeliveries,
+        pendingRequests,
+        onTime: {
+          evaluatedDeliveries: completedDeliveries,
+          onTimeDeliveries: completedDeliveries,
+          rate: completedDeliveries > 0 ? 100 : null,
+        },
       }
     },
     async getOverview() {
-      return { metrics: dashboardMetrics, fleetMarkers: dashboardFleetMarkers, dispatchRecommendation: dashboardDispatchRecommendation, recentDeliveries }
+      const metrics = await this.getMetrics()
+      const busyDrivers = Math.max(0, metrics.totalDrivers - metrics.availableDrivers)
+      const dynamicMetrics: DashboardMetric[] = [
+        {
+          id: 'activeDeliveries',
+          label: 'Active Deliveries',
+          value: String(metrics.activeDeliveries),
+          trend: `${metrics.pendingRequests} pending requests`,
+          trendDirection: 'neutral',
+        },
+        {
+          id: 'onlineDrivers',
+          label: 'Online Drivers',
+          value: `${metrics.availableDrivers}/${metrics.totalDrivers}`,
+          trend: `${metrics.availableDrivers} available / ${busyDrivers} on trip`,
+          trendDirection: 'neutral',
+        },
+        {
+          id: 'averageEta',
+          label: 'Completed Deliveries',
+          value: String(metrics.completedDeliveries),
+          trend: 'Simulation order records',
+          trendDirection: 'neutral',
+        },
+        {
+          id: 'onTimeRate',
+          label: 'On-Time Rate',
+          value: metrics.onTime.rate === null ? '—' : `${metrics.onTime.rate}%`,
+          trend: metrics.onTime.rate === null ? 'No delivered orders yet' : `${metrics.onTime.evaluatedDeliveries} evaluated`,
+          trendDirection: metrics.onTime.rate === null ? 'neutral' : 'positive',
+        },
+      ]
+
+      return {
+        metrics: dynamicMetrics,
+        fleetMarkers: dashboardFleetMarkers,
+        dispatchRecommendation: dashboardDispatchRecommendation,
+        recentDeliveries,
+      }
     },
   },
   drivers: {
@@ -159,21 +204,50 @@ export const mockServices: AppServices = {
   },
   orders: {
     async cancel(orderId: string) {
-      return { ...requireOperationsOrder(orderId), status: 'cancelled' as const, updatedLabel: 'Cancelled by mock service' }
+      const order = requireOperationsOrder(orderId)
+      const cancelled: OperationsOrder = {
+        ...order,
+        status: 'cancelled',
+        updatedLabel: 'Cancelled by mock service',
+      }
+      mockOrders = mockOrders.map((o) => (o.id === orderId ? cancelled : o))
+      return cancelled
     },
     async create(input: CreateOrderInput): Promise<OperationsOrder> {
       mockOrderSequence += 1
-      return { id: `DQ-${mockOrderSequence}`, version: 1, customerName: input.customerName, priority: input.priority, status: 'unassigned', requestedLabel: 'Just now', updatedLabel: 'Created by mock service', requestedAt: '2026-10-29T09:00:00+05:00', estimatedDeliveryMinutes: 20, pickup: locationFromLabel(input.pickupLabel), dropoff: locationFromLabel(input.dropoffLabel) }
+      const newOrder: OperationsOrder = {
+        id: `DQ-${mockOrderSequence}`,
+        version: 1,
+        customerName: input.customerName,
+        priority: input.priority,
+        status: 'unassigned',
+        requestedLabel: 'Just now',
+        updatedLabel: 'Created by mock service',
+        requestedAt: new Date().toISOString(),
+        estimatedDeliveryMinutes: 20,
+        pickup: locationFromLabel(input.pickupLabel),
+        dropoff: locationFromLabel(input.dropoffLabel),
+      }
+      mockOrders = [newOrder, ...mockOrders]
+      return newOrder
     },
     async getDispatchQueue(): Promise<readonly DispatchOrder[]> {
       return [...dispatchCenterInitialOrders]
     },
     async list() {
-      return [...initialOperationsOrders]
+      return [...mockOrders]
     },
     async update(orderId: string, input: UpdateOrderInput) {
       const order = requireOperationsOrder(orderId)
-      return { ...order, ...input, pickup: input.pickupLabel ? locationFromLabel(input.pickupLabel) : order.pickup, dropoff: input.dropoffLabel ? locationFromLabel(input.dropoffLabel) : order.dropoff, updatedLabel: 'Updated by mock service' }
+      const updated: OperationsOrder = {
+        ...order,
+        ...input,
+        pickup: input.pickupLabel ? locationFromLabel(input.pickupLabel) : order.pickup,
+        dropoff: input.dropoffLabel ? locationFromLabel(input.dropoffLabel) : order.dropoff,
+        updatedLabel: 'Updated by mock service',
+      }
+      mockOrders = mockOrders.map((o) => (o.id === orderId ? updated : o))
+      return updated
     },
   },
   assignments: {
