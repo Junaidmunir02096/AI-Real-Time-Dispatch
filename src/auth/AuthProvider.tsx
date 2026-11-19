@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AuthApiError, authService, type AuthSession } from '../services/auth-service'
+import { setGlobalCsrfToken } from '../services'
 import { AuthContext, type AuthContextValue, type AuthStatus } from './auth-context'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null)
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [initializationError, setInitializationError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setGlobalCsrfToken(session?.csrfToken ?? null)
+  }, [session?.csrfToken])
 
   useEffect(() => {
     const controller = new AbortController()

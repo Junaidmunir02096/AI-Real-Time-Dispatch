@@ -27,6 +27,10 @@ export function markNotificationRead(database: DatabaseClient, userId: string, n
   return database.notification.updateMany({ where: { id: notificationId, recipientUserId: userId, readAt: null }, data: { readAt: new Date() } })
 }
 
+export function markAllNotificationsRead(database: DatabaseClient, userId: string) {
+  return database.notification.updateMany({ where: { recipientUserId: userId, readAt: null }, data: { readAt: new Date() } })
+}
+
 export function updatePreference(database: DatabaseClient, userId: string, organizationId: string, type: NotificationType, enabled: boolean) {
   return database.notificationPreference.upsert({
     where: { userId_type: { userId, type } },

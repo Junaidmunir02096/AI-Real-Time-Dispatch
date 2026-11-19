@@ -34,11 +34,15 @@ export function PublicTrackingPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    load(controller.signal).catch((loadError: unknown) => {
-      if (!controller.signal.aborted) setError(loadError instanceof Error ? loadError.message : 'Unable to load tracking.')
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false)
-    })
+    void (async () => {
+      try {
+        await load(controller.signal)
+      } catch (loadError: unknown) {
+        if (!controller.signal.aborted) setError(loadError instanceof Error ? loadError.message : 'Unable to load tracking.')
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    })()
     const interval = window.setInterval(() => { void load() }, 30_000)
     return () => { controller.abort(); window.clearInterval(interval) }
   }, [load])

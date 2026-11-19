@@ -40,6 +40,7 @@ const environmentSchema = z.object({
   ORDER_IMPORT_MAX_BODY_BYTES: z.coerce.number().int().min(64 * 1024).max(2 * 1024 * 1024).default(1_250_000),
   POD_STORAGE_DIR: z.string().trim().min(1).default('./storage/private'),
   POD_MAX_FILE_BYTES: z.coerce.number().int().min(1024).max(5 * 1024 * 1024).default(5 * 1024 * 1024),
+  LOCATIONIQ_API_KEY: z.string().trim().optional(),
   COPILOT_PROVIDER_URL: z.string().url().optional(),
   COPILOT_PROVIDER_API_KEY: z.string().trim().min(1).optional(),
   COPILOT_MODEL: z.string().trim().min(1).max(120).default('dispatchiq-operations-copilot'),

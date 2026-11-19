@@ -13,14 +13,20 @@ let apiClient: RestApiClient | undefined
 
 if (dataSource === 'rest') {
   apiClient = new RestApiClient()
-  appServices = createRestServices(apiClient) as unknown as AppServices
+  appServices = createRestServices(apiClient)
   activeDataSource = 'rest'
 } else {
   appServices = mockServices
   activeDataSource = 'mock'
 }
 
-export { appServices, activeDataSource }
+export function setGlobalCsrfToken(token: string | null) {
+  if (apiClient) {
+    apiClient.setCsrfToken(token)
+  }
+}
+
+export { appServices, activeDataSource, apiClient }
 
 export type { AppServices } from './contracts'
 export { createRestServices }

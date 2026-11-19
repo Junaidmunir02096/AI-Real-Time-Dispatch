@@ -60,11 +60,15 @@ export function DriverDashboardPage() {
 
   useEffect(() => {
     let isCurrent = true
-    loadPortal().catch((loadError: unknown) => {
-      if (isCurrent) setError(loadError instanceof Error ? loadError.message : 'Unable to load the driver portal.')
-    }).finally(() => {
-      if (isCurrent) setIsLoading(false)
-    })
+    void (async () => {
+      try {
+        await loadPortal()
+      } catch (loadError: unknown) {
+        if (isCurrent) setError(loadError instanceof Error ? loadError.message : 'Unable to load the driver portal.')
+      } finally {
+        if (isCurrent) setIsLoading(false)
+      }
+    })()
     return () => { isCurrent = false }
   }, [loadPortal])
 
