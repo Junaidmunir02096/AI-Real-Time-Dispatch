@@ -1,3 +1,7 @@
+import React from 'react'
+import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import type { FleetMapMarker } from '../../types/dispatch'
 import { cn } from '../../lib/cn'
 
@@ -9,55 +13,113 @@ interface FleetMapProps {
   source?: 'gps' | 'simulated'
 }
 
-type BlockTone = 'green' | 'neutral' | 'blue' | 'park'
-
-const mapBlocks: readonly { left: number; top: number; width: number; height: number; tone: BlockTone }[] = [
-  { left: 2, top: 7, width: 17, height: 20, tone: 'green' },
-  { left: 22, top: 7, width: 22, height: 20, tone: 'neutral' },
-  { left: 48, top: 7, width: 19, height: 20, tone: 'blue' },
-  { left: 70, top: 7, width: 28, height: 20, tone: 'blue' },
-  { left: 2, top: 34, width: 22, height: 21, tone: 'park' },
-  { left: 27, top: 34, width: 24, height: 21, tone: 'neutral' },
-  { left: 54, top: 34, width: 21, height: 21, tone: 'neutral' },
-  { left: 78, top: 34, width: 20, height: 21, tone: 'neutral' },
-  { left: 2, top: 63, width: 17, height: 28, tone: 'green' },
-  { left: 22, top: 63, width: 24, height: 28, tone: 'blue' },
-  { left: 49, top: 63, width: 23, height: 28, tone: 'green' },
-  { left: 75, top: 63, width: 23, height: 28, tone: 'green' },
-]
-
-const blockClasses: Record<BlockTone, string> = {
-  green: 'bg-map-block-green',
-  neutral: 'bg-map-block-neutral',
-  blue: 'bg-map-block-blue',
-  park: 'bg-map-block-park',
+const BAHALPUR_BOUNDS = {
+  minLat: 29.35,
+  maxLat: 29.45,
+  minLng: 71.63,
+  maxLng: 71.73,
 }
 
-const markerClasses: Record<FleetMapMarker['tone'], string> = {
-  brand: 'bg-brand-primary',
-  success: 'bg-status-online',
-  warning: 'bg-status-warning',
+function getLatLng(x: number, y: number): [number, number] {
+  const lat = BAHALPUR_BOUNDS.maxLat - (y / 100) * (BAHALPUR_BOUNDS.maxLat - BAHALPUR_BOUNDS.minLat)
+  const lng = BAHALPUR_BOUNDS.minLng + (x / 100) * (BAHALPUR_BOUNDS.maxLng - BAHALPUR_BOUNDS.minLng)
+  return [lat, lng]
+}
+
+const toneColors: Record<FleetMapMarker['tone'], string> = {
+  brand: '#346df1',
+  success: '#16af91',
+  warning: '#a77728',
+}
+
+const createMarkerIcon = (tone: FleetMapMarker['tone'], isSelected: boolean) => {
+  const color = toneColors[tone] || '#346df1'
+  const size = isSelected ? 18 : 14
+  return L.divIcon({
+    className: '',
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 0 12px ${color}aa;transform:scale(${isSelected ? 1.25 : 1});transition:transform 0.2s"></div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  })
+}
+
+function MapUpdater({ markers, selectedMarkerId }: { markers: readonly FleetMapMarker[]; selectedMarkerId?: string }) {
+  const map = useMap()
+
+  React.useEffect(() => {
+    const invalidate = () => map.invalidateSize()
+    const raf = requestAnimationFrame(invalidate)
+    const handleResize = () => map.invalidateSize()
+    window.addEventListener('resize', handleResize)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', handleResize)
+    }
+  }, [map])
+
+  React.useEffect(() => {
+    if (selectedMarkerId) {
+      const selected = markers.find((m) => m.id === selectedMarkerId)
+      if (selected) {
+        const [lat, lng] = getLatLng(selected.x, selected.y)
+        map.setView([lat, lng], 15, { animate: true })
+        return
+      }
+    }
+    if (markers.length > 0) {
+      const latLngs = markers.map((m) => getLatLng(m.x, m.y))
+      map.fitBounds(L.latLngBounds(latLngs), { padding: [30, 30], maxZoom: 14, animate: true })
+    }
+  }, [markers, selectedMarkerId, map])
+
+  return null
 }
 
 export function FleetMap({ className, markers, onMarkerSelect, selectedMarkerId, source = 'simulated' }: FleetMapProps) {
   const selectedMarker = markers.find((marker) => marker.id === selectedMarkerId)
-  return <div className={cn('relative mt-[18px] h-[260px] overflow-hidden rounded-[12px] bg-map-surface sm:mt-[22px] sm:h-[296px]', className)} aria-label={source === 'gps' ? 'Relative plot of real driver GPS positions' : 'Simulated fleet map of Bahawalpur'}>
-    <div className="absolute inset-0" aria-hidden="true">
-      {mapBlocks.map((block, index) => <span key={index} className={cn('absolute rounded-[3px]', blockClasses[block.tone])} style={{ left: `${block.left}%`, top: `${block.top}%`, width: `${block.width}%`, height: `${block.height}%` }} />)}
-      <span className="absolute inset-x-0 top-[29%] h-[3%] bg-white/90" />
-      <span className="absolute inset-x-0 top-[59%] h-[3%] bg-white/90" />
-      <span className="absolute bottom-0 top-0 left-[19%] w-[2.3%] bg-white/90" />
-      <span className="absolute bottom-0 top-0 left-[45%] w-[2.3%] bg-white/90" />
-      <span className="absolute bottom-0 top-0 left-[72%] w-[2.3%] bg-white/90" />
-      <span className="absolute left-[7%] top-[14%] text-[8px] font-semibold tracking-wide text-map-label">MODEL TOWN</span>
-      <span className="absolute left-[51%] top-[14%] text-[8px] font-semibold tracking-wide text-map-label">CIVIL LINES</span>
-      <span className="absolute bottom-[10%] left-[49%] text-[8px] font-semibold tracking-wide text-map-label">SATELLITE TOWN</span>
+  const center: [number, number] = markers.length > 0
+    ? getLatLng(markers[0].x, markers[0].y)
+    : [29.3956, 71.6836]
+
+  return (
+    <div className={cn('relative mt-[18px] h-[260px] overflow-hidden rounded-[12px] bg-surface-muted border border-border-default sm:mt-[22px] sm:h-[296px]', className)} aria-label={source === 'gps' ? 'Interactive real driver GPS positions map' : 'Interactive simulated fleet map of Bahawalpur'}>
+      <MapContainer
+        center={center}
+        zoom={13}
+        style={{ width: '100%', height: '100%' }}
+        zoomControl={true}
+        attributionControl={false}
+        scrollWheelZoom={true}
+      >
+        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; OpenStreetMap contributors' />
+        {markers.map((marker) => {
+          const isSelected = marker.id === selectedMarkerId
+          const [lat, lng] = getLatLng(marker.x, marker.y)
+          return (
+            <Marker
+              key={marker.id}
+              position={[lat, lng]}
+              icon={createMarkerIcon(marker.tone, isSelected)}
+              eventHandlers={{
+                click: () => onMarkerSelect(marker),
+              }}
+            />
+          )
+        })}
+        <MapUpdater markers={markers} selectedMarkerId={selectedMarkerId} />
+      </MapContainer>
+
+      {selectedMarker && (
+        <div className="absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg bg-white/95 px-3 py-2 text-xs font-semibold text-text-primary shadow-lg backdrop-blur-md border border-border-default">
+          <span className={cn('size-2 rounded-full')} style={{ background: toneColors[selectedMarker.tone] }} />
+          <span>{selectedMarker.label}</span>
+          <span className="text-[10px] text-text-secondary uppercase tracking-wider font-normal">({selectedMarker.status.replace('_', ' ')})</span>
+        </div>
+      )}
+
+      <div className="absolute bottom-3 left-3 z-20 rounded-md bg-white/85 backdrop-blur-md px-2.5 py-1 text-[9px] font-semibold tracking-wider text-text-secondary border border-border-default">
+        {source === 'gps' ? 'OPENSTREETMAP / REAL GPS' : 'OPENSTREETMAP / BAHAWALPUR'}
+      </div>
     </div>
-    {markers.map((marker) => {
-      const isSelected = marker.id === selectedMarkerId
-      return <button key={marker.id} type="button" aria-label={`${marker.label}, ${marker.status.replace('_', ' ')}`} aria-pressed={isSelected} title={`${marker.label} — ${marker.status.replace('_', ' ')}`} onClick={() => onMarkerSelect(marker)} className="absolute z-10 -translate-x-1/2 -translate-y-1/2 rounded-full p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary" style={{ left: `${marker.x}%`, top: `${marker.y}%` }}><span className={cn('block size-3 rounded-full border-2 border-white shadow-sm transition-transform', markerClasses[marker.tone], isSelected && 'scale-125 ring-4 ring-white/80')} /></button>
-    })}
-    {selectedMarker && <div className="absolute left-3 top-3 z-20 rounded-md bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-text-primary shadow-sm"><span className={cn('mr-1.5 inline-block size-1.5 rounded-full', markerClasses[selectedMarker.tone])} />{selectedMarker.label}</div>}
-    <p className="absolute bottom-3 left-4 text-[8px] font-semibold tracking-wide text-map-label">{source === 'gps' ? 'REAL GPS / RELATIVE POSITION PLOT' : 'BAHAWALPUR / SIMULATED MAP'}</p>
-  </div>
+  )
 }
