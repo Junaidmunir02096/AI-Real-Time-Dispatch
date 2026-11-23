@@ -123,10 +123,13 @@ export async function getOrder(context: AuthenticationContext, orderId: string) 
 }
 
 export async function createOrder(context: AuthenticationContext, input: CreateOrderInput, requestId: string) {
-  const promisedDeliveryAt = input.promisedDeliveryAt === undefined ? null : validatePromisedDelivery(input.promisedDeliveryAt)
+  const requestedAt = new Date()
+  // Orders without an explicit promise receive a demo service-level target. An explicit null
+  // remains null so callers can still create an order that requires dispatcher review.
+  const defaultPromisedAt = new Date(requestedAt.getTime() + (input.estimatedDeliveryMinutes + 60) * 60 * 1000)
+  const promisedDeliveryAt = input.promisedDeliveryAt === undefined ? defaultPromisedAt : validatePromisedDelivery(input.promisedDeliveryAt)
   try {
     return await prisma.$transaction(async (transaction) => {
-      const requestedAt = new Date()
       const order = await createOrderRecord(transaction, {
         organizationId: context.user.organization.id,
         referenceCode: createReferenceCode('DQ'),
@@ -140,7 +143,7 @@ export async function createOrder(context: AuthenticationContext, input: CreateO
         priority: apiToOrderPriority[input.priority],
         status: OrderStatus.UNASSIGNED,
         requestedAt,
-        promisedDeliveryAt: promisedDeliveryAt ?? null,
+        promisedDeliveryAt,
         estimatedDeliveryMinutes: input.estimatedDeliveryMinutes,
       })
 

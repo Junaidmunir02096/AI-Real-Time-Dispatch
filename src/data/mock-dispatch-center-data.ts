@@ -1,4 +1,4 @@
-import type { DispatchOrder, DispatchRecommendation } from '../types/dispatch'
+import type { DispatchOrder, DispatchPolicyCandidate, DispatchRecommendation } from '../types/dispatch'
 
 export const dispatchCenterInitialOrders: readonly DispatchOrder[] = [
   {
@@ -18,34 +18,74 @@ export const dispatchCenterInitialOrders: readonly DispatchOrder[] = [
   },
 ]
 
+const demoDriverNames: Record<string, string> = {
+  'drv-ahmed-raza': 'Ahmed Raza',
+  'drv-bilal-ahmed': 'Bilal Ahmed',
+}
+
+function withDualPolicy(
+  recommendation: Omit<DispatchRecommendation, 'policies' | 'ineligibleDrivers'>,
+  baselineCandidate?: DispatchPolicyCandidate,
+): DispatchRecommendation {
+  const candidate: DispatchPolicyCandidate = {
+    driverId: recommendation.driverId,
+    driverName: demoDriverNames[recommendation.driverId] ?? recommendation.driverId,
+    pickupEtaMinutes: recommendation.pickupEtaMinutes,
+    activeOrderCount: 0,
+    capacity: 3,
+    distanceKm: Number((recommendation.pickupEtaMinutes / 2).toFixed(2)),
+    locationAgeSeconds: 30,
+    score: recommendation.pickupEtaMinutes,
+    reasons: ['fresh_location', 'within_capacity', 'within_pickup_eta', 'deadline_safe'],
+  }
+  return {
+    ...recommendation,
+    policies: {
+      nearestEligible: { policyVersion: 'nearest-eligible-v1', policyLabel: 'Nearest Eligible', candidates: [baselineCandidate ?? candidate, ...(baselineCandidate ? [candidate] : [])] },
+      workloadAware: { policyVersion: 'workload-aware-v1', policyLabel: 'Workload-Aware', candidates: [candidate] },
+    },
+    ineligibleDrivers: [],
+  }
+}
+
 export const dispatchRecommendations: readonly DispatchRecommendation[] = [
-  {
+  withDualPolicy({
     id: 'rec-dq-3482-ahmed', orderId: 'DQ-3482', driverId: 'drv-ahmed-raza', compatibilityScore: 96, pickupEtaMinutes: 7,
     factors: [
-      { id: 'proximity', title: 'Closest available driver', detail: 'Ahmed is 7 min from the pickup area.' },
+      { id: 'workload', title: 'Balanced workload', detail: 'Ahmed has no active orders while the nearest driver already carries two.' },
       { id: 'capacity', title: 'No active orders', detail: 'Immediate capacity is available for this request.' },
       { id: 'reliability', title: 'Strong service history', detail: '4.9 rating and consistent on-time performance.' },
     ],
-  },
-  {
+  }, {
+    driverId: 'drv-bilal-ahmed',
+    driverName: 'Bilal Ahmed',
+    pickupEtaMinutes: 5,
+    activeOrderCount: 2,
+    capacity: 3,
+    distanceKm: 2.1,
+    locationAgeSeconds: 45,
+    score: 15,
+    reasons: ['fresh_location', 'within_capacity', 'within_pickup_eta', 'deadline_safe'],
+  }),
+  withDualPolicy({
     id: 'rec-dq-3510-ahmed', orderId: 'DQ-3510', driverId: 'drv-ahmed-raza', compatibilityScore: 94, pickupEtaMinutes: 8,
     factors: [
       { id: 'proximity', title: 'Pickup is nearby', detail: 'Ahmed can reach Model Town in about 8 min.' },
       { id: 'capacity', title: 'No active orders', detail: 'This driver can accept another delivery now.' },
       { id: 'route', title: 'Efficient route fit', detail: 'The drop-off aligns with the current service zone.' },
     ],
-  },
-  {
+  }),
+  withDualPolicy({
     id: 'rec-dq-3495-bilal', orderId: 'DQ-3495', driverId: 'drv-bilal-ahmed', compatibilityScore: 89, pickupEtaMinutes: 10,
     factors: [
       { id: 'proximity', title: 'Near the pickup', detail: 'Bilal is already operating in Commercial Area.' },
       { id: 'route', title: 'Same delivery zone', detail: 'Civil Lines is on the current service corridor.' },
       { id: 'reliability', title: 'Reliable completion rate', detail: '4.8 rating across completed deliveries.' },
     ],
-  },
+  }),
 ]
 
-export const defaultNewOrderRecommendation: Omit<DispatchRecommendation, 'id' | 'orderId'> = {
+export const defaultNewOrderRecommendation: Omit<DispatchRecommendation, 'id' | 'orderId' | 'policies' | 'ineligibleDrivers'> = {
   driverId: 'drv-ahmed-raza', compatibilityScore: 92, pickupEtaMinutes: 9,
   factors: [
     { id: 'capacity', title: 'Capacity available', detail: 'Ahmed has no active orders in this demo.' },
@@ -56,5 +96,6 @@ export const defaultNewOrderRecommendation: Omit<DispatchRecommendation, 'id' | 
 
 export function getDispatchRecommendation(orderId: string): DispatchRecommendation {
   const savedRecommendation = dispatchRecommendations.find((recommendation) => recommendation.orderId === orderId)
-  return savedRecommendation ?? { id: `rec-${orderId.toLowerCase()}-default`, orderId, ...defaultNewOrderRecommendation }
+  if (savedRecommendation) return savedRecommendation
+  return withDualPolicy({ id: `rec-${orderId.toLowerCase()}-default`, orderId, ...defaultNewOrderRecommendation })
 }

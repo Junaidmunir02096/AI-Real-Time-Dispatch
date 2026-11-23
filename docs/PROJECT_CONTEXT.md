@@ -58,7 +58,7 @@ Version numbers describe the currently installed package manifest and may evolve
 2. `appServices` resolves to the authenticated REST adapter when `VITE_DATA_SOURCE=rest`; mock services are available only when mock mode is explicitly selected.
 3. Mock services read deterministic datasets from `src/data` and are not a silent fallback for REST failures.
 4. `useServiceResource` exposes loading, error, and resolved data.
-5. The Dispatch Center is an implemented vertical-slice exception: its queue, recommendation, order creation, and approval use authenticated PostgreSQL APIs; notification data uses the persisted notification API and Socket.IO event projection.
+5. The Dispatch Center is an implemented vertical-slice exception: its queue, recommendation, order creation, and approval use authenticated PostgreSQL APIs; the queue refreshes from versioned `order:status.updated` events, driver duty changes refresh the directory, and notification data uses the persisted notification API and Socket.IO event projection.
 6. The Orders page and Driver Portal now use authenticated PostgreSQL APIs. Orders refresh from authoritative state after realtime status events; other page mutations remain local until migrated.
 7. The Dashboard metric cards now consume the authenticated PostgreSQL dashboard aggregate endpoint in REST mode. The dashboard map, recommendation panel, and recent-delivery details remain explicitly empty until their dedicated persisted contracts are integrated.
 8. The Fleet page consumes the authenticated fleet tracking snapshot, validates GPS coordinates and timestamps at the browser boundary, refreshes after Socket.IO reconnects, and labels online, stale, and offline locations separately.
