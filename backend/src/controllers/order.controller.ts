@@ -46,7 +46,16 @@ export const transitionOrderRecord: RequestHandler = async (request, response) =
   const context = getAuthenticationContext(request)
   const { orderId } = orderParamsSchema.parse(request.params)
   const input = transitionOrderBodySchema.parse(request.body)
-  const result = await transitionOrder(context, orderId, input.version, input.status, input.note, request.requestId)
+  const result = await transitionOrder(
+    context,
+    orderId,
+    input.version,
+    input.status,
+    input.note,
+    request.requestId,
+    input.simulatedAt ? new Date(input.simulatedAt) : undefined,
+    input.driverLocation,
+  )
   broadcastOrderStatus(context.user.organization.id, { orderId, status: result.status, version: result.version })
   sendSuccess(request, response, result)
 }

@@ -3,6 +3,7 @@ import { AppError } from '../errors/app-error.js'
 import { AssignmentStatus, DeliveryEventType, DriverStatus, OrderPriority, OrderStatus, UserRole } from '../generated/prisma/enums.js'
 import { createAuditLog } from '../repositories/audit.repository.js'
 import { countOtherActiveDriverAssignments, createDeliveryEvent, createOrderRecord, findActiveAssignment, findOrderById, listOrders, updateAssignmentStatus, updateDriverStatus, updateOrderRecord } from '../repositories/order.repository.js'
+import { createLocationHistory, upsertCurrentLocation } from '../repositories/driver-portal.repository.js'
 import type { AuthenticationContext } from '../types/auth.js'
 import { hasPrismaErrorCode } from '../utils/prisma-error.js'
 import { createReferenceCode } from '../utils/reference-code.js'
@@ -262,7 +263,16 @@ export async function cancelOrder(context: AuthenticationContext, orderId: strin
   })
 }
 
-export async function transitionOrder(context: AuthenticationContext, orderId: string, version: number, targetStatus: 'in_transit' | 'delivered', note: string | undefined, requestId: string) {
+export async function transitionOrder(
+  context: AuthenticationContext,
+  orderId: string,
+  version: number,
+  targetStatus: 'in_transit' | 'delivered',
+  note: string | undefined,
+  requestId: string,
+  simulatedAt?: Date,
+  driverLocation?: { latitude: number; longitude: number; label?: string | undefined },
+) {
   return prisma.$transaction(async (transaction) => {
     const current = await findOrderById(transaction, context.user.organization.id, orderId)
     if (!current) throw orderNotFound()
@@ -286,14 +296,48 @@ export async function transitionOrder(context: AuthenticationContext, orderId: s
       throw new AppError({ code: 'DRIVER_ORDER_FORBIDDEN', message: 'This order is not assigned to the signed-in driver.', statusCode: 403 })
     }
 
-    const occurredAt = new Date()
+    const occurredAt = simulatedAt ?? new Date()
     if (target === OrderStatus.IN_TRANSIT) {
       await updateAssignmentStatus(transaction, assignment.id, AssignmentStatus.ACTIVE, { startedAt: occurredAt })
       await updateDriverStatus(transaction, assignment.driverId, DriverStatus.ON_TRIP)
+
+      // Sync driver position to pickup coordinates or explicit driverLocation
+      const targetLat = driverLocation?.latitude ?? (current.pickupLatitude !== null ? Number(current.pickupLatitude) : null)
+      const targetLon = driverLocation?.longitude ?? (current.pickupLongitude !== null ? Number(current.pickupLongitude) : null)
+      if (targetLat !== null && targetLon !== null) {
+        const loc = {
+          organizationId: context.user.organization.id,
+          driverId: assignment.driverId,
+          latitude: targetLat,
+          longitude: targetLon,
+          accuracyMeters: 5,
+          recordedAt: occurredAt,
+          receivedAt: new Date(),
+        }
+        await createLocationHistory(transaction, loc)
+        await upsertCurrentLocation(transaction, loc)
+      }
     } else {
       await updateAssignmentStatus(transaction, assignment.id, AssignmentStatus.COMPLETED, { completedAt: occurredAt })
       const remaining = await countOtherActiveDriverAssignments(transaction, assignment.driverId, assignment.id)
       if (remaining === 0) await updateDriverStatus(transaction, assignment.driverId, DriverStatus.AVAILABLE)
+
+      // Sync driver position to dropoff coordinates or explicit driverLocation
+      const targetLat = driverLocation?.latitude ?? (current.dropoffLatitude !== null ? Number(current.dropoffLatitude) : null)
+      const targetLon = driverLocation?.longitude ?? (current.dropoffLongitude !== null ? Number(current.dropoffLongitude) : null)
+      if (targetLat !== null && targetLon !== null) {
+        const loc = {
+          organizationId: context.user.organization.id,
+          driverId: assignment.driverId,
+          latitude: targetLat,
+          longitude: targetLon,
+          accuracyMeters: 5,
+          recordedAt: occurredAt,
+          receivedAt: new Date(),
+        }
+        await createLocationHistory(transaction, loc)
+        await upsertCurrentLocation(transaction, loc)
+      }
     }
 
     const updated = await updateOrderRecord(transaction, context.user.organization.id, orderId, version, {
@@ -320,7 +364,7 @@ export async function transitionOrder(context: AuthenticationContext, orderId: s
       entityType: 'order',
       entityId: orderId,
       requestId,
-      details: { from: current.status.toLowerCase(), to: targetStatus },
+      details: { from: current.status.toLowerCase(), to: targetStatus, simulated: Boolean(simulatedAt) },
     })
 
     const order = await findOrderById(transaction, context.user.organization.id, orderId)
