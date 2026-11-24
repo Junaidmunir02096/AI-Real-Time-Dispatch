@@ -494,7 +494,7 @@ export function runFullExperiment(): {
 const isDirectExecution = /[\\/]experiment-runner\.(ts|js)$/.test(process.argv[1] ?? '')
 if (isDirectExecution) {
   console.log('='.repeat(88))
-  console.log('DispatchIQ — AI Real-Time Dispatch FYP Lifecycle Experiment Runner (Milestone 2)')
+  console.log('DispatchIQ — AI Real-Time Dispatch FYP Final Experiment Runner (Milestone 3)')
   console.log('Simulating Complete Delivery Lifecycle across 8 Scenarios and 3 Dispatch Policies')
   console.log('='.repeat(88))
 
@@ -514,14 +514,21 @@ if (isDirectExecution) {
     console.log(`| ${r.scenarioName} | ${r.policyName} | ${r.deliveredOrders}/${r.assignedOrders + r.unassignedOrders} | ${r.meanPickupEtaMin} min | ${r.onTimeRatePct}% | ${r.meanDeliveryDelayMin} min | ±${r.workloadImbalanceStdDev} | ${r.constraintViolations} |`)
   }
 
-  // Save one deterministic JSON artifact next to this package's docs folder.
+  // Save deterministic JSON artifacts (latest + milestone-specific).
   try {
-    const payload = JSON.stringify({ timestamp: new Date().toISOString(), aggregates, results }, null, 2)
+    const payload = JSON.stringify({ timestamp: new Date().toISOString(), milestone: 3, aggregates, results }, null, 2)
     const outputDirectory = new URL('../../docs/experiments/', import.meta.url)
     mkdirSync(outputDirectory, { recursive: true })
-    const outputPath = fileURLToPath(new URL('latest_benchmark.json', outputDirectory))
-    writeFileSync(outputPath, payload)
-    console.log(`\n✅ Saved lifecycle experiment artifact to: ${outputPath}\n`)
+
+    // Overwrite the rolling "latest" artifact
+    const latestPath = fileURLToPath(new URL('latest_benchmark.json', outputDirectory))
+    writeFileSync(latestPath, payload)
+    console.log(`\n✅ Saved latest benchmark artifact to: ${latestPath}`)
+
+    // Save a milestone-3-specific immutable artifact
+    const milestone3Path = fileURLToPath(new URL('milestone3_final_benchmark.json', outputDirectory))
+    writeFileSync(milestone3Path, payload)
+    console.log(`✅ Saved final benchmark artifact to: ${milestone3Path}\n`)
   } catch (err) {
     console.error('Could not save experiment artifact:', err)
   }
