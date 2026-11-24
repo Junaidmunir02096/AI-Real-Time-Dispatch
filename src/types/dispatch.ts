@@ -361,6 +361,7 @@ export interface DispatchOrder extends Order {
   customerName: string
   referenceCode?: string
   requestedLabel: string
+  version?: number
 }
 
 export interface OperationsOrder extends DispatchOrder {
@@ -384,6 +385,32 @@ export interface OperationsOrder extends DispatchOrder {
   updatedLabel: string
 }
 
+export type DispatchPolicyVersion = 'nearest-eligible-v1' | 'workload-aware-v1'
+
+export interface DispatchPolicyCandidate {
+  driverId: string
+  driverName: string
+  pickupEtaMinutes: number
+  activeOrderCount: number
+  capacity: number
+  distanceKm: number
+  locationAgeSeconds: number
+  score: number
+  reasons: readonly string[]
+}
+
+export interface DispatchPolicyRanking {
+  policyVersion: DispatchPolicyVersion
+  policyLabel: string
+  candidates: readonly DispatchPolicyCandidate[]
+}
+
+export interface DispatchIneligibleDriver {
+  driverId: string
+  driverName: string
+  reasons: readonly string[]
+}
+
 export interface DispatchRecommendation {
   id: string
   orderId: string
@@ -392,6 +419,11 @@ export interface DispatchRecommendation {
   pickupEtaMinutes: number
   factors: readonly AssignmentReason[]
   heuristicScore?: number
+  policies: {
+    nearestEligible: DispatchPolicyRanking
+    workloadAware: DispatchPolicyRanking
+  }
+  ineligibleDrivers: readonly DispatchIneligibleDriver[]
 }
 
 export interface FleetSnapshot {

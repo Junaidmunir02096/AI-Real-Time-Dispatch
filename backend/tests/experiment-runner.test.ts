@@ -34,4 +34,19 @@ test('experiment runner evaluates policies without hard constraint violations', 
   assert.ok(nearest)
   assert.ok(workloadAware)
   assert.ok(workloadAware.workloadStdDev < nearest.workloadStdDev, 'Workload-aware must balance fleet load better than Nearest baseline')
+  assert.ok(workloadAware.onTimeRate >= nearest.onTimeRate, 'Workload-aware policy must maintain equal or higher on-time delivery rate')
+  assert.ok(workloadAware.meanDelay <= nearest.meanDelay, 'Workload-aware policy must maintain equal or lower mean delivery delay')
+
+  // Check lifecycle properties on results
+  for (const r of results) {
+    assert.ok(r.deliveredOrders > 0, 'Scenario should deliver assigned orders')
+    assert.ok(r.lifecycleOrders.length > 0, 'Scenario should return lifecycle orders')
+    for (const order of r.lifecycleOrders) {
+      if (order.status === 'delivered') {
+        assert.ok(order.startedAtMin !== undefined && order.startedAtMin >= 0)
+        assert.ok(order.deliveredAtMin !== undefined && order.deliveredAtMin >= order.startedAtMin)
+        assert.equal(order.waypoints.length, 4, 'Each delivered order should trace 4 waypoints')
+      }
+    }
+  }
 })

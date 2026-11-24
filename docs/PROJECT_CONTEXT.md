@@ -51,6 +51,7 @@ Version numbers describe the currently installed package manifest and may evolve
 - React login and access-denied screens, in-memory authentication state, refresh restoration, protected dashboard routes, and logout.
 - Authenticated PostgreSQL-backed APIs for driver CRUD/activation, order CRUD/cancellation/status history, and dashboard metrics, including pagination, filtering, sorting, optimistic versions, audit logs, and legal state validation.
 - Database-backed driver onboarding: admins create a driver profile with a unique email, receive a one-time expiring invitation link, and drivers set their own password before entering the driver portal.
+- Milestone 2 simulated delivery lifecycle: pickup/in-transit progression with `started_at`, simulated route waypoints with deadline risk, programmatic delivery completion with `delivered_at`, driver-capacity release, database-backed on-time rate, and a deterministic Nearest vs DispatchIQ lifecycle benchmark. See `docs/PHASE_34_SIMULATED_LIFECYCLE.md`.
 
 ### Current data flow
 
@@ -58,7 +59,7 @@ Version numbers describe the currently installed package manifest and may evolve
 2. `appServices` resolves to the authenticated REST adapter when `VITE_DATA_SOURCE=rest`; mock services are available only when mock mode is explicitly selected.
 3. Mock services read deterministic datasets from `src/data` and are not a silent fallback for REST failures.
 4. `useServiceResource` exposes loading, error, and resolved data.
-5. The Dispatch Center is an implemented vertical-slice exception: its queue, recommendation, order creation, and approval use authenticated PostgreSQL APIs; notification data uses the persisted notification API and Socket.IO event projection.
+5. The Dispatch Center is an implemented vertical-slice exception: its queue, recommendation, order creation, and approval use authenticated PostgreSQL APIs; the queue refreshes from versioned `order:status.updated` events, driver duty changes refresh the directory, and notification data uses the persisted notification API and Socket.IO event projection.
 6. The Orders page and Driver Portal now use authenticated PostgreSQL APIs. Orders refresh from authoritative state after realtime status events; other page mutations remain local until migrated.
 7. The Dashboard metric cards now consume the authenticated PostgreSQL dashboard aggregate endpoint in REST mode. The dashboard map, recommendation panel, and recent-delivery details remain explicitly empty until their dedicated persisted contracts are integrated.
 8. The Fleet page consumes the authenticated fleet tracking snapshot, validates GPS coordinates and timestamps at the browser boundary, refreshes after Socket.IO reconnects, and labels online, stale, and offline locations separately.
@@ -111,6 +112,8 @@ Planned choices require an approved architecture phase and may change after feas
 ## Current limitations and risks
 
 - Most operational pages still use mock services. Dispatch Center, Orders, Drivers, Fleet, Analytics, Incident Center, Delay Risk, Automation Center, Driver Portal, notifications, and Dashboard metrics are connected to authenticated backend APIs; order-status, notification, duty, and location refresh delivery are available through the authenticated Socket.IO server. Driver assignment acceptance/rejection, version-aware refresh, reconnect refresh, incident deduplication, automation run idempotency, and concurrent approval conflict handling are implemented and tested. Delay risk remains rule-based; ML code and the mobile app remain unimplemented.
+- The Milestone 2 lifecycle benchmark is a deterministic synthetic simulation, not production evidence. Its assignment feasibility forecast does not include driver queue backlog, its workload metric is assigned-order count rather than concurrent load, and no statistical significance is claimed. See `docs/PHASE_34_SIMULATED_LIFECYCLE.md`.
+- The admin/dispatcher order status endpoint accepts simulation-only `simulatedAt` and `driverLocation` fields. A production permission/environment gate and monotonic timestamp validation remain unimplemented.
 - Backend API/repository tests exist; frontend component/E2E tests and coverage tooling do not.
 - No Figma source, Figma URL, exported design specification, or comparison screenshots were found. The working frontend is the current visual reference until design evidence is supplied.
 - The map is simulated and uses UI percentages rather than latitude/longitude rendering.

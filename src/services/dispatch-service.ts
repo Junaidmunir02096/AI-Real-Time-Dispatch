@@ -1,9 +1,23 @@
+import { describePolicyReason } from '../lib/dispatch-policy'
 import { browserApiRequest, isRecord } from './browser-api'
 import type { CreateOrderInput } from './contracts'
-import type { DispatchOrder, DispatchRecommendation, OrderPriority } from '../types/dispatch'
+import type {
+  DispatchIneligibleDriver,
+  DispatchOrder,
+  DispatchPolicyCandidate,
+  DispatchPolicyRanking,
+  DispatchPolicyVersion,
+  DispatchRecommendation,
+  OrderPriority,
+} from '../types/dispatch'
 
 const requiredString = (value: unknown, key: string) => {
   if (typeof value !== 'string') throw new Error(`Invalid dispatch response: ${key}`)
+  return value
+}
+
+const requiredNumber = (value: unknown, key: string) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`Invalid dispatch response: ${key}`)
   return value
 }
 
@@ -33,6 +47,47 @@ const parseOrder = (value: unknown): DispatchOrder => {
     estimatedDeliveryMinutes: typeof value.estimatedDeliveryMinutes === 'number' ? value.estimatedDeliveryMinutes : 20,
     pickup: toPoint(pickup),
     dropoff: toPoint(dropoff),
+    ...(typeof value.version === 'number' && { version: value.version }),
+  }
+}
+
+const policyVersions: readonly DispatchPolicyVersion[] = ['nearest-eligible-v1', 'workload-aware-v1']
+
+const isPolicyVersion = (value: string): value is DispatchPolicyVersion => policyVersions.includes(value as DispatchPolicyVersion)
+
+const parsePolicyCandidate = (value: unknown): DispatchPolicyCandidate => {
+  if (!isRecord(value)) throw new Error('Invalid dispatch policy candidate response.')
+  return {
+    driverId: requiredString(value.driverId, 'policy candidate driverId'),
+    driverName: requiredString(value.driverName, 'policy candidate driverName'),
+    pickupEtaMinutes: requiredNumber(value.pickupEtaMinutes, 'policy candidate pickupEtaMinutes'),
+    activeOrderCount: requiredNumber(value.activeOrderCount, 'policy candidate activeOrderCount'),
+    capacity: requiredNumber(value.capacity, 'policy candidate capacity'),
+    distanceKm: requiredNumber(value.distanceKm, 'policy candidate distanceKm'),
+    locationAgeSeconds: requiredNumber(value.locationAgeSeconds, 'policy candidate locationAgeSeconds'),
+    score: requiredNumber(value.score, 'policy candidate score'),
+    reasons: Array.isArray(value.reasons) ? value.reasons.filter((reason): reason is string => typeof reason === 'string') : [],
+  }
+}
+
+const parsePolicyRanking = (value: unknown, key: string): DispatchPolicyRanking => {
+  if (!isRecord(value)) throw new Error(`Invalid dispatch response: ${key}`)
+  const policyVersion = requiredString(value.policyVersion, `${key}.policyVersion`)
+  if (!isPolicyVersion(policyVersion)) throw new Error(`Invalid dispatch response: ${key}.policyVersion`)
+  if (!Array.isArray(value.candidates)) throw new Error(`Invalid dispatch response: ${key}.candidates`)
+  return {
+    policyVersion,
+    policyLabel: requiredString(value.policyLabel, `${key}.policyLabel`),
+    candidates: value.candidates.map(parsePolicyCandidate),
+  }
+}
+
+const parseIneligibleDriver = (value: unknown): DispatchIneligibleDriver => {
+  if (!isRecord(value)) throw new Error('Invalid dispatch ineligible driver response.')
+  return {
+    driverId: requiredString(value.driverId, 'ineligible driver driverId'),
+    driverName: requiredString(value.driverName, 'ineligible driver driverName'),
+    reasons: Array.isArray(value.reasons) ? value.reasons.filter((reason): reason is string => typeof reason === 'string') : [],
   }
 }
 
@@ -65,19 +120,27 @@ export const dispatchService = {
   },
   async getRecommendation(orderId: string): Promise<DispatchRecommendation> {
     const raw = await browserApiRequest(`/dispatch/orders/${orderId}/recommendation`, { method: 'POST' })
-    if (!isRecord(raw) || !Array.isArray(raw.candidates)) throw new Error('Invalid dispatch recommendation response.')
-    const candidate = isRecord(raw.candidates[0]) ? raw.candidates[0] : null
+    if (!isRecord(raw) || !isRecord(raw.policies)) throw new Error('Invalid dispatch recommendation response.')
+    const policies = {
+      nearestEligible: parsePolicyRanking(raw.policies.nearestEligible, 'policies.nearestEligible'),
+      workloadAware: parsePolicyRanking(raw.policies.workloadAware, 'policies.workloadAware'),
+    }
+    const candidate = policies.workloadAware.candidates[0]
     if (!candidate) throw new Error(typeof raw.reason === 'string' ? raw.reason : 'No eligible driver is available.')
-    const score = typeof candidate.score === 'number' ? candidate.score : 0
-    const reasons = Array.isArray(candidate.reasons) ? candidate.reasons.filter((reason): reason is string => typeof reason === 'string') : []
+    const factors = candidate.reasons.map((reason, index) => {
+      const descriptor = describePolicyReason(reason)
+      return { id: `${reason}-${index}`, title: descriptor.title, detail: descriptor.detail }
+    })
     return {
       id: `recommendation-${orderId}`,
       orderId,
-      driverId: requiredString(candidate.driverId, 'candidate.driverId'),
-      compatibilityScore: score,
-      heuristicScore: score,
-      pickupEtaMinutes: typeof candidate.pickupEtaMinutes === 'number' ? candidate.pickupEtaMinutes : 0,
-      factors: reasons.map((reason, index) => ({ id: `${reason}-${index}`, title: reason.replaceAll('_', ' '), detail: 'Passed backend eligibility check.' })),
+      driverId: candidate.driverId,
+      compatibilityScore: candidate.score,
+      heuristicScore: candidate.score,
+      pickupEtaMinutes: candidate.pickupEtaMinutes,
+      factors,
+      policies,
+      ineligibleDrivers: Array.isArray(raw.ineligibleDrivers) ? raw.ineligibleDrivers.map(parseIneligibleDriver) : [],
     }
   },
   async approve(orderId: string, csrfToken: string) {

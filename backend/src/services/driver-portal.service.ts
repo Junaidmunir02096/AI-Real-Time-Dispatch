@@ -2,7 +2,6 @@ import { prisma } from '../database/prisma.js'
 import { AppError } from '../errors/app-error.js'
 import { AssignmentStatus, DriverStatus, NotificationType, OrderStatus, UserRole } from '../generated/prisma/enums.js'
 import { createAuditLog } from '../repositories/audit.repository.js'
-import { broadcastDriverDuty } from '../realtime/realtime-server.js'
 import {
   countActivePortalAssignments,
   createLocationHistory,
@@ -240,7 +239,7 @@ export async function getDriverOrder(context: AuthenticationContext, orderId: st
   }
 }
 
-export async function acceptOwnAssignment(context: AuthenticationContext, orderId: string, _requestId: string) {
+export async function acceptOwnAssignment(context: AuthenticationContext, orderId: string, requestId: string) {
   const driverId = requireDriverId(context)
   const result = await prisma.$transaction(async (transaction) => {
     const assignment = await transaction.assignment.findFirst({
@@ -256,16 +255,22 @@ export async function acceptOwnAssignment(context: AuthenticationContext, orderI
 
     if (assignment.status === AssignmentStatus.ACTIVE) throw new AppError({ code: 'ALREADY_ACCEPTED', message: 'Assignment already accepted.', statusCode: 409 })
 
-    await transaction.assignment.update({
-      where: { id: assignment.id },
+    // Optimistic guard: only the request that moves APPROVED -> ACTIVE wins.
+    const accepted = await transaction.assignment.updateMany({
+      where: { id: assignment.id, organizationId: context.user.organization.id, status: AssignmentStatus.APPROVED },
       data: { status: AssignmentStatus.ACTIVE, version: { increment: 1 } },
     })
+    if (accepted.count !== 1) {
+      const current = await transaction.assignment.findFirst({ where: { id: assignment.id }, select: { status: true } })
+      if (current?.status === AssignmentStatus.ACTIVE) throw new AppError({ code: 'ALREADY_ACCEPTED', message: 'Assignment already accepted.', statusCode: 409 })
+      throw new AppError({ code: 'ASSIGNMENT_STATE_CONFLICT', message: 'Assignment changed during acceptance. Refresh and retry.', statusCode: 409 })
+    }
 
-    // Update order status to ASSIGNED when driver accepts
-    await transaction.order.update({
-      where: { id: orderId },
+    const updatedOrder = await transaction.order.updateMany({
+      where: { id: orderId, organizationId: context.user.organization.id },
       data: { status: OrderStatus.ASSIGNED, version: { increment: 1 } },
     })
+    if (updatedOrder.count !== 1) throw new AppError({ code: 'ORDER_NOT_FOUND', message: 'Order was not found.', statusCode: 404 })
 
     const updatedAssignment = await transaction.assignment.findFirst({
       where: { id: assignment.id },
@@ -274,6 +279,23 @@ export async function acceptOwnAssignment(context: AuthenticationContext, orderI
 
     if (!updatedAssignment) throw new AppError({ code: 'ASSIGNMENT_NOT_FOUND', message: 'Assignment not found after update.', statusCode: 500 })
 
+    await createAuditLog(transaction, {
+      organizationId: context.user.organization.id,
+      actorUserId: context.user.id,
+      action: 'driver.assignment_accepted',
+      entityType: 'assignment',
+      entityId: updatedAssignment.id,
+      requestId,
+      details: {
+        orderId: updatedAssignment.orderId,
+        driverId,
+        previousStatus: AssignmentStatus.APPROVED.toLowerCase(),
+        newStatus: AssignmentStatus.ACTIVE.toLowerCase(),
+        orderStatus: updatedAssignment.order.status.toLowerCase(),
+        orderVersion: updatedAssignment.order.version,
+      },
+    })
+
     return {
       assignmentId: updatedAssignment.id,
       orderId: updatedAssignment.orderId,
@@ -281,11 +303,6 @@ export async function acceptOwnAssignment(context: AuthenticationContext, orderI
       orderStatus: updatedAssignment.order.status.toLowerCase(),
       version: updatedAssignment.order.version,
     }
-  })
-  broadcastDriverDuty(context.user.organization.id, {
-    driverId,
-    isOnDuty: true,
-    status: 'on_trip',
   })
   await notifyOrganizationRoles({
     organizationId: context.user.organization.id,
@@ -299,7 +316,7 @@ export async function acceptOwnAssignment(context: AuthenticationContext, orderI
   return result
 }
 
-export async function rejectOwnAssignment(context: AuthenticationContext, orderId: string, _requestId: string) {
+export async function rejectOwnAssignment(context: AuthenticationContext, orderId: string, requestId: string) {
   const driverId = requireDriverId(context)
   const result = await prisma.$transaction(async (transaction) => {
     const assignment = await transaction.assignment.findFirst({
@@ -314,16 +331,22 @@ export async function rejectOwnAssignment(context: AuthenticationContext, orderI
 
     if (assignment.status === AssignmentStatus.REJECTED) throw new AppError({ code: 'ALREADY_REJECTED', message: 'Assignment already rejected.', statusCode: 409 })
 
-    await transaction.assignment.update({
-      where: { id: assignment.id },
+    // Optimistic guard: only the request that moves APPROVED -> REJECTED wins.
+    const rejected = await transaction.assignment.updateMany({
+      where: { id: assignment.id, organizationId: context.user.organization.id, status: AssignmentStatus.APPROVED },
       data: { status: AssignmentStatus.REJECTED, version: { increment: 1 } },
     })
+    if (rejected.count !== 1) {
+      const current = await transaction.assignment.findFirst({ where: { id: assignment.id }, select: { status: true } })
+      if (current?.status === AssignmentStatus.REJECTED) throw new AppError({ code: 'ALREADY_REJECTED', message: 'Assignment already rejected.', statusCode: 409 })
+      throw new AppError({ code: 'ASSIGNMENT_STATE_CONFLICT', message: 'Assignment changed during rejection. Refresh and retry.', statusCode: 409 })
+    }
 
-    // Reset order status to UNASSIGNED when driver rejects
-    await transaction.order.update({
-      where: { id: orderId },
+    const updatedOrder = await transaction.order.updateMany({
+      where: { id: orderId, organizationId: context.user.organization.id },
       data: { status: OrderStatus.UNASSIGNED, version: { increment: 1 } },
     })
+    if (updatedOrder.count !== 1) throw new AppError({ code: 'ORDER_NOT_FOUND', message: 'Order was not found.', statusCode: 404 })
 
     const updatedAssignment = await transaction.assignment.findFirst({
       where: { id: assignment.id },
@@ -331,6 +354,23 @@ export async function rejectOwnAssignment(context: AuthenticationContext, orderI
     })
 
     if (!updatedAssignment) throw new AppError({ code: 'ASSIGNMENT_NOT_FOUND', message: 'Assignment not found after update.', statusCode: 500 })
+
+    await createAuditLog(transaction, {
+      organizationId: context.user.organization.id,
+      actorUserId: context.user.id,
+      action: 'driver.assignment_rejected',
+      entityType: 'assignment',
+      entityId: updatedAssignment.id,
+      requestId,
+      details: {
+        orderId: updatedAssignment.orderId,
+        driverId,
+        previousStatus: AssignmentStatus.APPROVED.toLowerCase(),
+        newStatus: AssignmentStatus.REJECTED.toLowerCase(),
+        orderStatus: updatedAssignment.order?.status?.toLowerCase() ?? 'unassigned',
+        orderVersion: updatedAssignment.order?.version ?? 1,
+      },
+    })
 
     return {
       assignmentId: updatedAssignment.id,

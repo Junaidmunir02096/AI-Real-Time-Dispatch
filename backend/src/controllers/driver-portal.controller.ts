@@ -67,6 +67,7 @@ export const rejectOwnAssignment: RequestHandler = async (request, response) => 
   const context: AuthenticationContext = getAuthenticationContext(request)
   const { orderId } = driverOrderParamsSchema.parse(request.params)
   const result = await rejectDriverAssignment(context, orderId, request.requestId)
+  broadcastOrderStatus(context.user.organization.id, { orderId, status: result.orderStatus, version: result.version })
   sendSuccess(request, response, result)
 }
 
@@ -77,13 +78,6 @@ export const acceptOwnAssignment: RequestHandler = async (request, response) => 
   const result = input.action === 'accept'
     ? await acceptDriverAssignment(context, orderId, request.requestId)
     : await rejectDriverAssignment(context, orderId, request.requestId)
-  if (context.user.driverId) {
-    broadcastDriverDuty(context.user.organization.id, {
-      driverId: context.user.driverId,
-      isOnDuty: input.action === 'accept',
-      status: input.action === 'accept' ? 'on_trip' : 'available',
-    })
-  }
   broadcastOrderStatus(context.user.organization.id, { orderId, status: result.orderStatus, version: result.version })
   sendSuccess(request, response, result)
 }

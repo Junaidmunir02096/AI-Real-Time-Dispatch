@@ -42,6 +42,7 @@ export function CreateOrderModal({ isOpen, onClose, onCreate }: CreateOrderModal
 
   /** When the user types freely in pickup without selecting from dropdown — clear stale coords */
   const handlePickupChange = useCallback((text: string) => {
+    // Free text has no verified coordinates; require an explicit suggestion selection.
     setDraft((current) => ({ ...current, pickup: text, pickupLatitude: undefined, pickupLongitude: undefined }))
     setErrors((current) => (current.pickup ? { ...current, pickup: undefined } : current))
   }, [])
@@ -56,8 +57,8 @@ export function CreateOrderModal({ isOpen, onClose, onCreate }: CreateOrderModal
     setErrors((current) => ({ ...current, pickup: undefined }))
   }, [])
 
-  /** When the user types freely in dropoff without selecting from dropdown — clear stale coords */
   const handleDropoffChange = useCallback((text: string) => {
+    // Free text has no verified coordinates; require an explicit suggestion selection.
     setDraft((current) => ({ ...current, dropoff: text, dropoffLatitude: undefined, dropoffLongitude: undefined }))
     setErrors((current) => (current.dropoff ? { ...current, dropoff: undefined } : current))
   }, [])
@@ -83,7 +84,9 @@ export function CreateOrderModal({ isOpen, onClose, onCreate }: CreateOrderModal
     const nextErrors: Partial<Record<'customerName' | 'pickup' | 'dropoff', string>> = {}
     if (!draft.customerName.trim()) nextErrors.customerName = 'Enter the customer name.'
     if (!draft.pickup.trim()) nextErrors.pickup = 'Enter a pickup location.'
+    else if (draft.pickupLatitude === undefined || draft.pickupLongitude === undefined) nextErrors.pickup = 'Select a pickup suggestion so the order can be routed.'
     if (!draft.dropoff.trim()) nextErrors.dropoff = 'Enter a drop-off location.'
+    else if (draft.dropoffLatitude === undefined || draft.dropoffLongitude === undefined) nextErrors.dropoff = 'Select a drop-off suggestion so the destination is known.'
 
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors)

@@ -38,6 +38,12 @@ export function subscribeToOrderStatus(onStatus: (event: OrderStatusRealtimeEven
   return () => { socket.disconnect() }
 }
 
+export function subscribeToDriverDuty(onDuty: () => void) {
+  const socket = createAuthenticatedSocket()
+  socket.on('driver:duty.updated', onDuty)
+  return () => { socket.disconnect() }
+}
+
 export function subscribeToFleetUpdates(onUpdate: () => void) {
   const socket = createAuthenticatedSocket()
   socket.on('driver:location.updated', onUpdate)

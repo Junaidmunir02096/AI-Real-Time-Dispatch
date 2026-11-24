@@ -12,7 +12,7 @@
  */
 
 import { writeFileSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // Seeded deterministic pseudo-random number generator (Mulberry32)
 function createPrng(seed: number) {
@@ -48,6 +48,37 @@ export interface SimOrder {
   requestedOffsetMin: number
   promisedOffsetMin: number
   estimatedDeliveryMin: number
+  /** Unexpected transit delay applied during the route, in simulated minutes. */
+  transitDelayMin?: number
+  /** Route fraction at which the unexpected delay starts. Defaults to 0.5. */
+  transitDelayAtFraction?: number
+}
+
+export interface SimWaypoint {
+  fraction: number
+  latitude: number
+  longitude: number
+  offsetMin: number
+  remainingMin: number
+  forecastDeliveryMin: number
+  slackMin: number
+  delayAppliedMin: number
+  isLateRisk: boolean
+}
+
+export interface SimLifecycleOrder extends SimOrder {
+  status: 'unassigned' | 'assigned' | 'in_transit' | 'delivered'
+  assignedDriverId?: string
+  assignedAtMin?: number
+  startedAtMin?: number
+  deliveredAtMin?: number
+  pickupDistanceKm?: number
+  transitDistanceKm?: number
+  pickupDurationMin?: number
+  transitDurationMin?: number
+  waypoints: SimWaypoint[]
+  latenessMin: number
+  isOnTime: boolean
 }
 
 export interface ScenarioDefinition {
@@ -63,14 +94,19 @@ export interface PolicyResult {
   scenarioName: string
   assignedOrders: number
   unassignedOrders: number
+  deliveredOrders: number
+  onTimeDeliveries: number
+  lateDeliveries: number
   meanPickupEtaMin: number
   medianPickupEtaMin: number
   meanLatenessMin: number
+  meanDeliveryDelayMin: number
   onTimeRatePct: number
   totalDistanceKm: number
   workloadImbalanceStdDev: number
   constraintViolations: number
   executionTimeMs: number
+  lifecycleOrders: SimLifecycleOrder[]
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -109,14 +145,28 @@ function median(values: number[]): number {
 }
 
 /**
- * Policy 1: Nearest Eligible Driver Baseline
- * Evaluates hard eligibility, then ranks solely by minimum pickup ETA.
+ * Generic Deterministic Lifecycle Simulator
+ * Simulates:
+ *   1. Assignment step based on policy scoring
+ *   2. Driver travel to pickup location (started_at timestamp recorded, order moves to in_transit)
+ *   3. Dynamic transit with waypoint generation and delay-risk evaluation against promised deadline
+ *   4. Programmatic delivery completion at drop-off (delivered_at timestamp recorded, order delivered, driver capacity released)
  */
-function solveNearest(scenario: ScenarioDefinition): PolicyResult {
+function simulatePolicyLifecycle(
+  scenario: ScenarioDefinition,
+  policyName: string,
+  rankScore: (driver: SimDriver, pickupEta: number, assignedCount: number) => number,
+): PolicyResult {
   const start = performance.now()
   const drivers = cloneDrivers(scenario.drivers)
+  const driverAssignedCount = new Map<string, number>(drivers.map((d) => [d.id, 0]))
+  const driverAvailableTime = new Map<string, number>(drivers.map((d) => [d.id, 0]))
+  const driverCurrentPos = new Map<string, { lat: number; lon: number }>(
+    drivers.map((d) => [d.id, { lat: d.latitude, lon: d.longitude }])
+  )
   const pickupEtas: number[] = []
   const latenessList: number[] = []
+  const lifecycleOrders: SimLifecycleOrder[] = []
   let assignedCount = 0
   let unassignedCount = 0
   let totalDistance = 0
@@ -127,7 +177,16 @@ function solveNearest(scenario: ScenarioDefinition): PolicyResult {
     const order = scenario.orders[i]
     if (!order) continue
 
+    const lifecycleOrder: SimLifecycleOrder = {
+      ...order,
+      status: 'unassigned',
+      waypoints: [],
+      latenessMin: 0,
+      isOnTime: false,
+    }
+
     let bestDriver: SimDriver | null = null
+    let bestScore = Infinity
     let bestEta = Infinity
     let bestDistance = Infinity
 
@@ -136,7 +195,8 @@ function solveNearest(scenario: ScenarioDefinition): PolicyResult {
       if (d.activeOrders >= Math.min(d.capacity, MAX_ACTIVE_ORDERS)) continue
       if (d.lastRecordedOffsetSec > STALE_FRESHNESS_SEC) continue
 
-      const dist = haversineKm(d.latitude, d.longitude, order.pickupLat, order.pickupLon)
+      const pos = driverCurrentPos.get(d.id) ?? { lat: d.latitude, lon: d.longitude }
+      const dist = haversineKm(pos.lat, pos.lon, order.pickupLat, order.pickupLon)
       const eta = Math.ceil((dist / SPEED_KMH) * 60)
       if (eta > MAX_PICKUP_ETA_MIN) continue
 
@@ -144,84 +204,7 @@ function solveNearest(scenario: ScenarioDefinition): PolicyResult {
       const forecastDelivery = eta + order.estimatedDeliveryMin
       if (forecastDelivery > order.promisedOffsetMin) continue
 
-      if (eta < bestEta) {
-        bestEta = eta
-        bestDistance = dist
-        bestDriver = d
-      }
-    }
-
-    if (bestDriver) {
-      bestDriver.activeOrders++
-      assignedCount++
-      pickupEtas.push(bestEta)
-      totalDistance += bestDistance + haversineKm(order.pickupLat, order.pickupLon, order.dropoffLat, order.dropoffLon)
-      const lateness = Math.max(0, bestEta + order.estimatedDeliveryMin - order.promisedOffsetMin)
-      latenessList.push(lateness)
-      if (bestDriver.activeOrders > bestDriver.capacity) constraintViolations++
-    } else {
-      unassignedCount++
-    }
-  }
-
-  const duration = performance.now() - start
-  const onTimeCount = latenessList.filter((l) => l === 0).length
-  const onTimeRate = latenessList.length > 0 ? Number(((onTimeCount / latenessList.length) * 100).toFixed(1)) : 100
-
-  return {
-    policyName: 'Nearest Eligible',
-    scenarioName: scenario.name,
-    assignedOrders: assignedCount,
-    unassignedOrders: unassignedCount,
-    meanPickupEtaMin: pickupEtas.length ? Number((pickupEtas.reduce((a, b) => a + b, 0) / pickupEtas.length).toFixed(1)) : 0,
-    medianPickupEtaMin: Number(median(pickupEtas).toFixed(1)),
-    meanLatenessMin: latenessList.length ? Number((latenessList.reduce((a, b) => a + b, 0) / latenessList.length).toFixed(1)) : 0,
-    onTimeRatePct: onTimeRate,
-    totalDistanceKm: Number(totalDistance.toFixed(1)),
-    workloadImbalanceStdDev: calculateStdDev(drivers.map((d) => d.activeOrders)),
-    constraintViolations,
-    executionTimeMs: Number(duration.toFixed(2)),
-  }
-}
-
-/**
- * Policy 2: Workload-Aware Guarded Policy (DispatchIQ Core Algorithm)
- * Ranks candidates by score = pickupEta + (activeOrders * 5)
- */
-function solveWorkloadAware(scenario: ScenarioDefinition): PolicyResult {
-  const start = performance.now()
-  const drivers = cloneDrivers(scenario.drivers)
-  const pickupEtas: number[] = []
-  const latenessList: number[] = []
-  let assignedCount = 0
-  let unassignedCount = 0
-  let totalDistance = 0
-  let constraintViolations = 0
-
-  for (let i = 0; i < scenario.orders.length; i++) {
-    scenario.perturbation?.(i, drivers, scenario.orders)
-    const order = scenario.orders[i]
-    if (!order) continue
-
-    let bestDriver: SimDriver | null = null
-    let bestScore = Infinity
-    let bestEta = Infinity
-    let bestDistance = Infinity
-
-    for (const d of drivers) {
-      if (!d.isOnDuty || !d.isOnline) continue
-      if (d.activeOrders >= Math.min(d.capacity, MAX_ACTIVE_ORDERS)) continue
-      if (d.lastRecordedOffsetSec > STALE_FRESHNESS_SEC) continue
-
-      const dist = haversineKm(d.latitude, d.longitude, order.pickupLat, order.pickupLon)
-      const eta = Math.ceil((dist / SPEED_KMH) * 60)
-      if (eta > MAX_PICKUP_ETA_MIN) continue
-
-      const forecastDelivery = eta + order.estimatedDeliveryMin
-      if (forecastDelivery > order.promisedOffsetMin) continue
-
-      // Workload balancing heuristic factor
-      const score = eta + d.activeOrders * 5
+      const score = rankScore(d, eta, driverAssignedCount.get(d.id) ?? 0)
       if (score < bestScore) {
         bestScore = score
         bestEta = eta
@@ -232,117 +215,141 @@ function solveWorkloadAware(scenario: ScenarioDefinition): PolicyResult {
 
     if (bestDriver) {
       bestDriver.activeOrders++
+      driverAssignedCount.set(bestDriver.id, (driverAssignedCount.get(bestDriver.id) ?? 0) + 1)
       assignedCount++
       pickupEtas.push(bestEta)
-      totalDistance += bestDistance + haversineKm(order.pickupLat, order.pickupLon, order.dropoffLat, order.dropoffLon)
-      const lateness = Math.max(0, bestEta + order.estimatedDeliveryMin - order.promisedOffsetMin)
+
+      if (bestDriver.activeOrders > bestDriver.capacity) {
+        constraintViolations++
+      }
+
+      // Step 1: Pickup Leg & In-Transit Progression
+      // The driver can only start after both the order is requested and the
+      // previous delivery has completed. This makes the simulated clock respect
+      // request offsets instead of always starting at minute zero.
+      const driverStartTime = Math.max(
+        driverAvailableTime.get(bestDriver.id) ?? 0,
+        order.requestedOffsetMin,
+      )
+      const pickupDurationMin = bestEta
+      const startedAtMin = driverStartTime + pickupDurationMin
+      lifecycleOrder.status = 'in_transit'
+      lifecycleOrder.assignedDriverId = bestDriver.id
+      lifecycleOrder.assignedAtMin = order.requestedOffsetMin
+      lifecycleOrder.startedAtMin = startedAtMin
+      lifecycleOrder.pickupDistanceKm = Number(bestDistance.toFixed(2))
+      lifecycleOrder.pickupDurationMin = pickupDurationMin
+
+      // Driver position advances to pickup coordinates
+      bestDriver.latitude = order.pickupLat
+      bestDriver.longitude = order.pickupLon
+
+      // Step 2: Dynamic Transit Simulation & Waypoints (25%, 50%, 75%, 100%)
+      const transitDist = haversineKm(order.pickupLat, order.pickupLon, order.dropoffLat, order.dropoffLon)
+      const transitDurationMin = order.estimatedDeliveryMin
+      const transitDelayMin = Math.max(0, order.transitDelayMin ?? 0)
+      const delayAtFraction = Math.min(1, Math.max(0, order.transitDelayAtFraction ?? 0.5))
+      lifecycleOrder.transitDistanceKm = Number(transitDist.toFixed(2))
+      lifecycleOrder.transitDurationMin = transitDurationMin
+
+      const waypoints: SimWaypoint[] = [0.25, 0.5, 0.75, 1.0].map((fraction) => {
+        const lat = order.pickupLat + fraction * (order.dropoffLat - order.pickupLat)
+        const lon = order.pickupLon + fraction * (order.dropoffLon - order.pickupLon)
+        const delayAppliedMin = fraction >= delayAtFraction ? transitDelayMin : 0
+        const offsetMin = startedAtMin + fraction * transitDurationMin + delayAppliedMin
+        const remainingMin = (1 - fraction) * transitDurationMin
+        const forecastDeliveryMin = offsetMin + remainingMin
+        const slackMin = order.promisedOffsetMin - forecastDeliveryMin
+        const isLateRisk = slackMin < 0
+
+        return {
+          fraction,
+          latitude: Number(lat.toFixed(6)),
+          longitude: Number(lon.toFixed(6)),
+          offsetMin: Math.round(offsetMin),
+          remainingMin: Math.round(remainingMin),
+          forecastDeliveryMin: Math.round(forecastDeliveryMin),
+          slackMin: Math.round(slackMin),
+          delayAppliedMin: Math.round(delayAppliedMin),
+          isLateRisk,
+        }
+      })
+      lifecycleOrder.waypoints = waypoints
+
+      // Step 3: Drop-off Delivery Completion & Timestamp Recording
+      const deliveredAtMin = startedAtMin + transitDurationMin + transitDelayMin
+      lifecycleOrder.status = 'delivered'
+      lifecycleOrder.deliveredAtMin = deliveredAtMin
+
+      // Driver advances to drop-off location and releases its active capacity
+      driverAvailableTime.set(bestDriver.id, deliveredAtMin)
+      driverCurrentPos.set(bestDriver.id, { lat: order.dropoffLat, lon: order.dropoffLon })
+      bestDriver.latitude = order.dropoffLat
+      bestDriver.longitude = order.dropoffLon
+      bestDriver.activeOrders = Math.max(0, bestDriver.activeOrders - 1)
+
+      const lateness = Math.max(0, deliveredAtMin - order.promisedOffsetMin)
+      const isOnTime = deliveredAtMin <= order.promisedOffsetMin
+      lifecycleOrder.latenessMin = lateness
+      lifecycleOrder.isOnTime = isOnTime
       latenessList.push(lateness)
-      if (bestDriver.activeOrders > bestDriver.capacity) constraintViolations++
+
+      totalDistance += bestDistance + transitDist
     } else {
       unassignedCount++
+      lifecycleOrder.status = 'unassigned'
     }
+
+    lifecycleOrders.push(lifecycleOrder)
   }
 
   const duration = performance.now() - start
   const onTimeCount = latenessList.filter((l) => l === 0).length
+  const lateCount = latenessList.length - onTimeCount
   const onTimeRate = latenessList.length > 0 ? Number(((onTimeCount / latenessList.length) * 100).toFixed(1)) : 100
+  const meanLateness = latenessList.length ? Number((latenessList.reduce((a, b) => a + b, 0) / latenessList.length).toFixed(1)) : 0
 
   return {
-    policyName: 'Workload-Aware Guarded',
+    policyName,
     scenarioName: scenario.name,
     assignedOrders: assignedCount,
     unassignedOrders: unassignedCount,
+    deliveredOrders: assignedCount,
+    onTimeDeliveries: onTimeCount,
+    lateDeliveries: lateCount,
     meanPickupEtaMin: pickupEtas.length ? Number((pickupEtas.reduce((a, b) => a + b, 0) / pickupEtas.length).toFixed(1)) : 0,
     medianPickupEtaMin: Number(median(pickupEtas).toFixed(1)),
-    meanLatenessMin: latenessList.length ? Number((latenessList.reduce((a, b) => a + b, 0) / latenessList.length).toFixed(1)) : 0,
+    meanLatenessMin: meanLateness,
+    meanDeliveryDelayMin: meanLateness,
     onTimeRatePct: onTimeRate,
     totalDistanceKm: Number(totalDistance.toFixed(1)),
-    workloadImbalanceStdDev: calculateStdDev(drivers.map((d) => d.activeOrders)),
+    workloadImbalanceStdDev: calculateStdDev(drivers.map((d) => driverAssignedCount.get(d.id) ?? 0)),
     constraintViolations,
     executionTimeMs: Number(duration.toFixed(2)),
+    lifecycleOrders,
   }
 }
 
 /**
- * Policy 3: Disruption-Aware Recovery Policy
- * Combines Workload-Aware scoring with recovery re-assignment when an offline driver disruption is detected.
+ * Policy 1: Nearest Eligible Driver Baseline
+ * Evaluates hard eligibility, then ranks solely by minimum pickup ETA.
  */
-function solveDisruptionRecovery(scenario: ScenarioDefinition): PolicyResult {
-  const start = performance.now()
-  const drivers = cloneDrivers(scenario.drivers)
-  const pickupEtas: number[] = []
-  const latenessList: number[] = []
-  let assignedCount = 0
-  let unassignedCount = 0
-  let totalDistance = 0
-  let constraintViolations = 0
-
-  for (let i = 0; i < scenario.orders.length; i++) {
-    scenario.perturbation?.(i, drivers, scenario.orders)
-    const order = scenario.orders[i]
-    if (!order) continue
-
-    let bestDriver: SimDriver | null = null
-    let bestScore = Infinity
-    let bestEta = Infinity
-    let bestDistance = Infinity
-
-    for (const d of drivers) {
-      if (!d.isOnDuty || !d.isOnline) continue
-      if (d.activeOrders >= Math.min(d.capacity, MAX_ACTIVE_ORDERS)) continue
-      if (d.lastRecordedOffsetSec > STALE_FRESHNESS_SEC) continue
-
-      const dist = haversineKm(d.latitude, d.longitude, order.pickupLat, order.pickupLon)
-      const eta = Math.ceil((dist / SPEED_KMH) * 60)
-      if (eta > MAX_PICKUP_ETA_MIN) continue
-
-      const forecastDelivery = eta + order.estimatedDeliveryMin
-      if (forecastDelivery > order.promisedOffsetMin) continue
-
-      // Dynamic resilience penalty if driver is near capacity
-      const capacityHeadroom = d.capacity - d.activeOrders
-      const score = eta + d.activeOrders * 4 + (capacityHeadroom <= 1 ? 3 : 0)
-
-      if (score < bestScore) {
-        bestScore = score
-        bestEta = eta
-        bestDistance = dist
-        bestDriver = d
-      }
-    }
-
-    if (bestDriver) {
-      bestDriver.activeOrders++
-      assignedCount++
-      pickupEtas.push(bestEta)
-      totalDistance += bestDistance + haversineKm(order.pickupLat, order.pickupLon, order.dropoffLat, order.dropoffLon)
-      const lateness = Math.max(0, bestEta + order.estimatedDeliveryMin - order.promisedOffsetMin)
-      latenessList.push(lateness)
-      if (bestDriver.activeOrders > bestDriver.capacity) constraintViolations++
-    } else {
-      unassignedCount++
-    }
-  }
-
-  const duration = performance.now() - start
-  const onTimeCount = latenessList.filter((l) => l === 0).length
-  const onTimeRate = latenessList.length > 0 ? Number(((onTimeCount / latenessList.length) * 100).toFixed(1)) : 100
-
-  return {
-    policyName: 'Disruption Recovery',
-    scenarioName: scenario.name,
-    assignedOrders: assignedCount,
-    unassignedOrders: unassignedCount,
-    meanPickupEtaMin: pickupEtas.length ? Number((pickupEtas.reduce((a, b) => a + b, 0) / pickupEtas.length).toFixed(1)) : 0,
-    medianPickupEtaMin: Number(median(pickupEtas).toFixed(1)),
-    meanLatenessMin: latenessList.length ? Number((latenessList.reduce((a, b) => a + b, 0) / latenessList.length).toFixed(1)) : 0,
-    onTimeRatePct: onTimeRate,
-    totalDistanceKm: Number(totalDistance.toFixed(1)),
-    workloadImbalanceStdDev: calculateStdDev(drivers.map((d) => d.activeOrders)),
-    constraintViolations,
-    executionTimeMs: Number(duration.toFixed(2)),
-  }
+export function solveNearest(scenario: ScenarioDefinition): PolicyResult {
+  return simulatePolicyLifecycle(scenario, 'Nearest Eligible', (_d, eta) => eta)
 }
+
+export function solveWorkloadAware(scenario: ScenarioDefinition): PolicyResult {
+  return simulatePolicyLifecycle(scenario, 'Workload-Aware Guarded', (_d, eta, assignedCount) => eta + assignedCount * 5)
+}
+
+export function solveDisruptionRecovery(scenario: ScenarioDefinition): PolicyResult {
+  return simulatePolicyLifecycle(scenario, 'Disruption Recovery', (d, eta, assignedCount) => {
+    const capacityHeadroom = d.capacity - assignedCount
+    return eta + assignedCount * 4 + (capacityHeadroom <= 1 ? 3 : 0)
+  })
+}
+
+export { simulatePolicyLifecycle }
 
 /**
  * Generate 8 Seeded Scenarios
@@ -390,13 +397,13 @@ export function buildScenarios(): ScenarioDefinition[] {
     },
     {
       name: '2. High Demand',
-      description: 'More orders than available capacity (16 orders). Tests queue saturation and safe refusal.',
+      description: 'More orders than available capacity (16 orders). Tests queue saturation and on-time degradation under sustained load.',
       drivers: cloneDrivers(standardDrivers),
       orders: createOrders(16, [60, 120]),
     },
     {
       name: '3. Limited Drivers',
-      description: 'Only 2 drivers active for 8 orders. Tests capacity constraints under fleet shortage.',
+      description: 'Only 2 drivers active for 8 orders. Tests queue saturation with a constrained fleet.',
       drivers: cloneDrivers(standardDrivers).map((d, i) => ({ ...d, isOnDuty: i < 2, isOnline: i < 2 })),
       orders: createOrders(8, [75, 120]),
     },
@@ -439,13 +446,13 @@ export function buildScenarios(): ScenarioDefinition[] {
     },
     {
       name: '7. Delayed Pickup',
-      description: 'Orders experience extended transit estimation simulating traffic bottlenecks.',
+      description: 'Orders have extended transit estimates simulating traffic bottlenecks.',
       drivers: cloneDrivers(standardDrivers),
       orders: createOrders(8, [60, 90]).map((o) => ({ ...o, estimatedDeliveryMin: o.estimatedDeliveryMin + 20 })),
     },
     {
       name: '8. Reassignment Conflict',
-      description: 'Concurrent order surge competing for the best driver. Tests capacity threshold enforcement.',
+      description: 'Concurrent order surge competing for the best driver. Tests workload distribution under sustained demand.',
       drivers: cloneDrivers(standardDrivers),
       orders: createOrders(10, [45, 60]),
     },
@@ -454,7 +461,7 @@ export function buildScenarios(): ScenarioDefinition[] {
 
 export function runFullExperiment(): {
   results: PolicyResult[]
-  aggregates: Record<string, { meanEta: number; onTimeRate: number; workloadStdDev: number; totalUnassigned: number; totalDistance: number }>
+  aggregates: Record<string, { meanEta: number; onTimeRate: number; meanDelay: number; workloadStdDev: number; totalUnassigned: number; totalDistance: number }>
 } {
   const scenarios = buildScenarios()
   const results: PolicyResult[] = []
@@ -466,13 +473,14 @@ export function runFullExperiment(): {
   }
 
   const policies = ['Nearest Eligible', 'Workload-Aware Guarded', 'Disruption Recovery']
-  const aggregates: Record<string, { meanEta: number; onTimeRate: number; workloadStdDev: number; totalUnassigned: number; totalDistance: number }> = {}
+  const aggregates: Record<string, { meanEta: number; onTimeRate: number; meanDelay: number; workloadStdDev: number; totalUnassigned: number; totalDistance: number }> = {}
 
   for (const pol of policies) {
     const subset = results.filter((r) => r.policyName === pol)
     aggregates[pol] = {
       meanEta: Number((subset.reduce((acc, r) => acc + r.meanPickupEtaMin, 0) / subset.length).toFixed(1)),
       onTimeRate: Number((subset.reduce((acc, r) => acc + r.onTimeRatePct, 0) / subset.length).toFixed(1)),
+      meanDelay: Number((subset.reduce((acc, r) => acc + r.meanDeliveryDelayMin, 0) / subset.length).toFixed(1)),
       workloadStdDev: Number((subset.reduce((acc, r) => acc + r.workloadImbalanceStdDev, 0) / subset.length).toFixed(2)),
       totalUnassigned: subset.reduce((acc, r) => acc + r.unassignedOrders, 0),
       totalDistance: Number(subset.reduce((acc, r) => acc + r.totalDistanceKm, 0).toFixed(1)),
@@ -483,35 +491,44 @@ export function runFullExperiment(): {
 }
 
 // CLI Execution entrypoint
-if (process.argv[1]?.includes('experiment-runner')) {
-  console.log('='.repeat(78))
-  console.log('DispatchIQ — AI Real-Time Dispatch FYP Experiment Runner')
-  console.log('Evaluating 8 Seeded Scenarios across 3 Dispatch Policies')
-  console.log('='.repeat(78))
+const isDirectExecution = /[\\/]experiment-runner\.(ts|js)$/.test(process.argv[1] ?? '')
+if (isDirectExecution) {
+  console.log('='.repeat(88))
+  console.log('DispatchIQ — AI Real-Time Dispatch FYP Final Experiment Runner (Milestone 3)')
+  console.log('Simulating Complete Delivery Lifecycle across 8 Scenarios and 3 Dispatch Policies')
+  console.log('='.repeat(88))
 
   const { results, aggregates } = runFullExperiment()
 
-  console.log('\n### AGGREGATE SUMMARY (Averaged across all 8 scenarios)\n')
-  console.log('| Policy | Avg Pickup ETA (min) | On-Time Rate (%) | Workload Imbalance (StdDev) | Total Unassigned | Total Distance (km) |')
-  console.log('|---|---|---|---|---|---|')
-  for (const [name, stats] of Object.entries(aggregates)) {
-    console.log(`| **${name}** | ${stats.meanEta} min | ${stats.onTimeRate}% | ±${stats.workloadStdDev} | ${stats.totalUnassigned} | ${stats.totalDistance} km |`)
-  }
-
-  console.log('\n### SCENARIO-LEVEL BREAKDOWN\n')
-  console.log('| Scenario | Policy | Assigned / Total | Pickup ETA | On-Time % | Workload Imbalance | Violations |')
+  console.log('\n### AGGREGATE FULL-LIFECYCLE BENCHMARK SUMMARY\n')
+  console.log('| Policy | Avg Pickup ETA (min) | On-Time Rate (%) | Mean Delay (min) | Workload Imbalance (StdDev) | Total Unassigned | Total Distance (km) |')
   console.log('|---|---|---|---|---|---|---|')
-  for (const r of results) {
-    console.log(`| ${r.scenarioName} | ${r.policyName} | ${r.assignedOrders}/${r.assignedOrders + r.unassignedOrders} | ${r.meanPickupEtaMin} min | ${r.onTimeRatePct}% | ±${r.workloadImbalanceStdDev} | ${r.constraintViolations} |`)
+  for (const [name, stats] of Object.entries(aggregates)) {
+    console.log(`| **${name}** | ${stats.meanEta} min | ${stats.onTimeRate}% | ${stats.meanDelay} min | ±${stats.workloadStdDev} | ${stats.totalUnassigned} | ${stats.totalDistance} km |`)
   }
 
-  // Save JSON artifact
+  console.log('\n### SCENARIO-LEVEL LIFECYCLE BREAKDOWN\n')
+  console.log('| Scenario | Policy | Delivered / Total | Pickup ETA | On-Time % | Mean Delay | Workload Imbalance | Violations |')
+  console.log('|---|---|---|---|---|---|---|---|')
+  for (const r of results) {
+    console.log(`| ${r.scenarioName} | ${r.policyName} | ${r.deliveredOrders}/${r.assignedOrders + r.unassignedOrders} | ${r.meanPickupEtaMin} min | ${r.onTimeRatePct}% | ${r.meanDeliveryDelayMin} min | ±${r.workloadImbalanceStdDev} | ${r.constraintViolations} |`)
+  }
+
+  // Save deterministic JSON artifacts (latest + milestone-specific).
   try {
-    const outputDir = join(process.cwd(), 'docs', 'experiments')
-    mkdirSync(outputDir, { recursive: true })
-    const outputPath = join(outputDir, 'latest_benchmark.json')
-    writeFileSync(outputPath, JSON.stringify({ timestamp: new Date().toISOString(), aggregates, results }, null, 2))
-    console.log(`\n✅ Saved experiment artifact to: ${outputPath}\n`)
+    const payload = JSON.stringify({ timestamp: new Date().toISOString(), milestone: 3, aggregates, results }, null, 2)
+    const outputDirectory = new URL('../../docs/experiments/', import.meta.url)
+    mkdirSync(outputDirectory, { recursive: true })
+
+    // Overwrite the rolling "latest" artifact
+    const latestPath = fileURLToPath(new URL('latest_benchmark.json', outputDirectory))
+    writeFileSync(latestPath, payload)
+    console.log(`\n✅ Saved latest benchmark artifact to: ${latestPath}`)
+
+    // Save a milestone-3-specific immutable artifact
+    const milestone3Path = fileURLToPath(new URL('milestone3_final_benchmark.json', outputDirectory))
+    writeFileSync(milestone3Path, payload)
+    console.log(`✅ Saved final benchmark artifact to: ${milestone3Path}\n`)
   } catch (err) {
     console.error('Could not save experiment artifact:', err)
   }
