@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
 import { AppLayout } from '../components/layout/AppLayout'
 import { DashboardPage } from '../pages/DashboardPage'
+import { FleetPage } from '../pages/FleetPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { PageLoadingSkeleton } from '../components/ui/States'
 import { LoginPage } from '../pages/LoginPage'
@@ -12,7 +13,6 @@ import { AcceptInvitationPage } from '../pages/AcceptInvitationPage'
 const DriverDashboardPage = lazy(async () => ({ default: (await import('../pages/DriverDashboardPage')).DriverDashboardPage }))
 const PublicTrackingPage = lazy(async () => ({ default: (await import('../pages/PublicTrackingPage')).PublicTrackingPage }))
 const DispatchPage = lazy(async () => ({ default: (await import('../pages/DispatchPage')).DispatchPage }))
-const FleetPage = lazy(async () => ({ default: (await import('../pages/FleetPage')).FleetPage }))
 const OrdersPage = lazy(async () => ({ default: (await import('../pages/OrdersPage')).OrdersPage }))
 const DriversPage = lazy(async () => ({ default: (await import('../pages/DriversPage')).DriversPage }))
 const SettingsPage = lazy(async () => ({ default: (await import('../pages/SettingsPage')).SettingsPage }))

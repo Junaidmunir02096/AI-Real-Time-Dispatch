@@ -18,6 +18,7 @@
     "pretest": "npm run db:generate",
     "test": "tsx --test --test-concurrency=1 tests/**/*.test.ts",
     "test:watch": "tsx --test --watch tests/**/*.test.ts",
+    "experiment": "tsx src/simulation/experiment-runner.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate dev",

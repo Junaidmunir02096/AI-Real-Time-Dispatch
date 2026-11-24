@@ -42,7 +42,15 @@ export const transitionOrderBodySchema = z.object({
   status: z.enum(['in_transit', 'delivered']),
   note: z.string().trim().min(3).max(500).optional(),
   version: z.coerce.number().int().positive(),
+  simulatedAt: z.string().datetime({ offset: true }).optional(),
+  driverLocation: z.object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    label: z.string().optional(),
+  }).optional(),
 }).strict()
+
+export type TransitionOrderInput = z.infer<typeof transitionOrderBodySchema>
 
 export const orderListQuerySchema = paginationQuerySchema.extend({
   search: z.string().trim().max(160).optional(),

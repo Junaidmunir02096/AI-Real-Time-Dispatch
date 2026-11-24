@@ -10,5 +10,5 @@ const tones: Record<StatusTone, string> = {
 const dots: Record<StatusTone, string> = { success: 'bg-status-online', info: 'bg-brand-primary', warning: 'bg-status-warning', danger: 'bg-status-danger', neutral: 'bg-text-secondary' }
 
 export function StatusBadge({ children, className, showDot = false, tone = 'neutral' }: StatusBadgeProps) {
-  return <span className={cn('inline-flex min-h-7 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-semibold', tones[tone], className)}>{showDot && <span className={cn('size-1.5 rounded-full', dots[tone])} />}{children}</span>
+  return <span className={cn('inline-flex min-h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold', tones[tone], className)}>{showDot && <span className={cn('size-1.5 shrink-0 rounded-full', dots[tone])} />}{children}</span>
 }

@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client'
 import { environment } from '../config/environment'
+import { fleetDrivers, fleetMapMarkers } from '../data/mock-fleet-data'
 import type { FleetDriver, FleetMapMarker } from '../types/dispatch'
 import { browserApiRequest, isRecord } from './browser-api'
 
@@ -17,6 +18,16 @@ export interface LiveFleetSnapshot {
   generatedAt: string
   markers: readonly FleetMapMarker[]
   staleAfterSeconds: number
+}
+
+/** Lightweight patch emitted by the backend on each GPS update — avoids a full REST re-fetch */
+export interface DriverLocationPatch {
+  accuracyMeters: number | null
+  driverId: string
+  latitude: number
+  longitude: number
+  receivedAt: string
+  recordedAt: string
 }
 
 interface ServerEvents {
@@ -45,7 +56,7 @@ const optionalIsoDate = (value: unknown, key: string) => {
   return value
 }
 
-const positionMarkers = (drivers: readonly LiveFleetDriver[]): FleetMapMarker[] => {
+export const positionMarkers = (drivers: readonly LiveFleetDriver[]): FleetMapMarker[] => {
   const located = drivers.filter((driver) => driver.locationRecordedAt !== null)
   if (located.length === 0) return []
   const latitudes = located.map((driver) => driver.currentLocation.latitude)
@@ -110,11 +121,63 @@ const parseSnapshot = (value: unknown): LiveFleetSnapshot => {
   }
 }
 
+const getMockFleetSnapshot = (): LiveFleetSnapshot => {
+  const drivers: LiveFleetDriver[] = fleetDrivers.map((d) => ({
+    ...d,
+    isOnDuty: d.status !== 'offline',
+    locationRecordedAt: new Date().toISOString(),
+    locationStatus: d.status === 'offline' ? ('offline' as const) : ('online' as const),
+  }))
+  return {
+    drivers,
+    generatedAt: new Date().toISOString(),
+    markers: fleetMapMarkers,
+    staleAfterSeconds: 60,
+  }
+}
+
+/** Parse and validate a raw `driver:location.updated` socket event into a DriverLocationPatch. Returns null if the payload is malformed. */
+function parseLocationPatch(event: unknown): DriverLocationPatch | null {
+  if (!isRecord(event)) return null
+  const driverId = typeof event.driverId === 'string' ? event.driverId : null
+  const latitude = typeof event.latitude === 'number' && Number.isFinite(event.latitude) ? event.latitude : null
+  const longitude = typeof event.longitude === 'number' && Number.isFinite(event.longitude) ? event.longitude : null
+  const receivedAt = typeof event.receivedAt === 'string' ? event.receivedAt : new Date().toISOString()
+  const recordedAt = typeof event.recordedAt === 'string' ? event.recordedAt : new Date().toISOString()
+  if (!driverId || latitude === null || longitude === null) return null
+  return {
+    accuracyMeters: typeof event.accuracyMeters === 'number' ? event.accuracyMeters : null,
+    driverId,
+    latitude,
+    longitude,
+    receivedAt,
+    recordedAt,
+  }
+}
+
 export const liveTrackingService = {
-  async getSnapshot() {
-    return parseSnapshot(await browserApiRequest('/tracking/fleet'))
+  async getSnapshot(): Promise<LiveFleetSnapshot> {
+    if (environment.dataSource === 'mock') {
+      return getMockFleetSnapshot()
+    }
+    try {
+      return parseSnapshot(await browserApiRequest('/tracking/fleet'))
+    } catch (error) {
+      if (import.meta.env.DEV) {
+        return getMockFleetSnapshot()
+      }
+      throw error
+    }
   },
-  subscribe(onChange: () => void, onStatus: (status: LocationConnectionStatus) => void) {
+  subscribe(
+    onChange: () => void,
+    onStatus: (status: LocationConnectionStatus) => void,
+    onLocationPatch?: (patch: DriverLocationPatch) => void,
+  ) {
+    if (environment.dataSource === 'mock') {
+      onStatus('connected')
+      return () => {}
+    }
     const socket: Socket<ServerEvents> = io(environment.socketUrl, {
       withCredentials: true,
       reconnection: true,
@@ -132,7 +195,17 @@ export const liveTrackingService = {
     })
     socket.on('disconnect', () => onStatus('disconnected'))
     socket.on('connect_error', () => onStatus('disconnected'))
-    socket.on('driver:location.updated', onChange)
+    socket.on('driver:location.updated', (event: unknown) => {
+      if (onLocationPatch) {
+        const patch = parseLocationPatch(event)
+        if (patch) {
+          onLocationPatch(patch)
+          return
+        }
+      }
+      // Fallback to full refresh if no patch handler or malformed payload
+      onChange()
+    })
     socket.on('driver:duty.updated', onChange)
     socket.on('order:status.updated', onChange)
     return () => socket.disconnect()

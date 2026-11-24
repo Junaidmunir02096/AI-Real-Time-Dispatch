@@ -16,6 +16,11 @@ export interface CreateOrderInput {
   dropoffLabel: string
   pickupLabel: string
   priority: OrderPriority
+  /** Coordinates captured when the user selects a suggestion from location autocomplete */
+  dropoffLatitude?: number
+  dropoffLongitude?: number
+  pickupLatitude?: number
+  pickupLongitude?: number
 }
 
 export type UpdateOrderInput = Partial<CreateOrderInput>
@@ -59,6 +64,7 @@ export interface IncidentService {
 export interface NotificationService {
   list(type?: NotificationType): Promise<{ notifications: readonly AppNotification[]; unreadCount: number }>
   markRead(notificationId: string): Promise<{ notifications: readonly AppNotification[]; unreadCount: number }>
+  markAllRead(): Promise<{ notifications: readonly AppNotification[]; unreadCount: number }>
   getPreferences(): Promise<readonly { type: NotificationType; enabled: boolean }[]>
   savePreference(type: NotificationType, enabled: boolean): Promise<readonly { type: NotificationType; enabled: boolean }[]>
 }

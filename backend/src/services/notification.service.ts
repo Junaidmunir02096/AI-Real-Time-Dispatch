@@ -1,7 +1,7 @@
 import { NotificationType, UserRole } from '../generated/prisma/enums.js'
 import { prisma } from '../database/prisma.js'
 import { AppError } from '../errors/app-error.js'
-import { createNotification, countUnread, listNotifications, listPreferences, markNotificationRead, updatePreference } from '../repositories/notification.repository.js'
+import { createNotification, countUnread, listNotifications, listPreferences, markAllNotificationsRead, markNotificationRead, updatePreference } from '../repositories/notification.repository.js'
 import { broadcastNotification } from '../realtime/realtime-server.js'
 import type { AuthenticationContext } from '../types/auth.js'
 import type { NotificationListInput } from '../validators/notification.validators.js'
@@ -36,6 +36,11 @@ export async function getNotifications(context: AuthenticationContext, input: No
 export async function readNotification(context: AuthenticationContext, notificationId: string) {
   const result = await markNotificationRead(prisma, context.user.id, notificationId)
   if (result.count !== 1) throw new AppError({ code: 'NOTIFICATION_NOT_FOUND', message: 'Notification was not found.', statusCode: 404 })
+  return getNotifications(context, {})
+}
+
+export async function readAllNotifications(context: AuthenticationContext) {
+  await markAllNotificationsRead(prisma, context.user.id)
   return getNotifications(context, {})
 }
 

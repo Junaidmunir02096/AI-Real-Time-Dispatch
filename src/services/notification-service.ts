@@ -30,6 +30,9 @@ export const notificationService = {
   async markRead(notificationId: string, csrfToken: string) {
     return parseList(await browserApiRequest(`/notifications/${notificationId}/read`, { method: 'POST' }, csrfToken))
   },
+  async markAllRead(csrfToken: string) {
+    return parseList(await browserApiRequest('/notifications/read-all', { method: 'POST' }, csrfToken))
+  },
   async getPreferences() {
     const raw = await browserApiRequest('/notifications/preferences')
     if (!Array.isArray(raw)) throw new Error('Invalid notification preferences response.')

@@ -31,8 +31,9 @@ export type ApiFailure = ApiErrorLike
 
 export const apiEndpoints = {
   analytics: (range: string) => `/analytics/dispatch?range=${encodeURIComponent(range)}`,
-  assignmentRecommendation: (orderId: string) => `/orders/${orderId}/recommendation`,
-  assignments: '/assignments',
+  assignmentRecommendation: (orderId: string) => `/dispatch/orders/${orderId}/recommendation`,
+  assignmentApprove: (orderId: string) => `/dispatch/orders/${orderId}/approve`,
+  assignments: '/dispatch',
   dashboardOverview: '/dashboard/overview',
   driver: (driverId: string) => `/drivers/${driverId}`,
   drivers: '/drivers',
@@ -47,6 +48,7 @@ export const apiEndpoints = {
   incidentScan: '/incidents/scan',
   incidentDecision: (incidentId: string, recommendationId: string) => `/incidents/${incidentId}/recommendations/${recommendationId}/decision`,
   notifications: '/notifications',
+  notificationsReadAll: '/notifications/read-all',
   notificationPreferences: '/notifications/preferences',
   notificationRead: (notificationId: string) => `/notifications/${notificationId}/read`,
   importPreview: '/order-imports/preview',

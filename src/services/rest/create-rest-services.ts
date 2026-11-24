@@ -1,7 +1,8 @@
 import { apiEndpoints, type ApiClient, type ApiRequest } from '../api-contract'
 import { isRecord } from '../browser-api'
+import { liveTrackingService } from '../live-tracking-service'
 import type { AppServices, AssignmentApprovalInput, CreateDriverInput, CreateOrderInput, UpdateDriverInput, UpdateOrderInput } from '../contracts'
-import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationPolicy, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardMetrics, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RoutePlanRecommendation, WorkspaceSettings } from '../../types/dispatch'
+import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationPolicy, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardMetrics, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RecentDelivery, RoutePlanRecommendation, WorkspaceSettings } from '../../types/dispatch'
 
 const requestData = async <T>(client: ApiClient, request: ApiRequest) => (await client.request<T>(request)).body.data
 
@@ -28,8 +29,8 @@ const parseOperationalReport = (value: unknown): OperationalReport => {
   return value
 }
 
-// This adapter contains endpoint and payload mappings only. A future Node.js integration
-// supplies an ApiClient implementation (for example, fetch with authentication and retries).
+// This adapter maps AppServices contracts to authenticated REST endpoints.
+// All methods match the AppServices interface exactly; no unsafe casts are needed.
 export function createRestServices(client: ApiClient): AppServices {
   return {
     analytics: {
@@ -51,27 +52,47 @@ export function createRestServices(client: ApiClient): AppServices {
       acknowledge: (predictionId: string, csrfToken: string) => requestData<readonly DelayRiskPrediction[]>(client, { method: 'POST', path: apiEndpoints.delayRiskAcknowledge(predictionId), headers: { 'X-CSRF-Token': csrfToken } }),
     },
     assignments: {
-      approve: (input: AssignmentApprovalInput) => requestData<Assignment>(client, { method: 'POST', path: apiEndpoints.assignments, body: input }),
-      getRecommendation: (orderId: string) => requestData<DispatchRecommendation>(client, { method: 'GET', path: apiEndpoints.assignmentRecommendation(orderId) }),
+      approve: (input: AssignmentApprovalInput) => requestData<Assignment>(client, { method: 'POST', path: apiEndpoints.assignmentApprove(input.orderId), body: input }),
+      getRecommendation: (orderId: string) => requestData<DispatchRecommendation>(client, { method: 'POST', path: apiEndpoints.assignmentRecommendation(orderId) }),
     },
     dashboard: {
       getMetrics: () => requestData<DashboardMetrics>(client, { method: 'GET', path: apiEndpoints.dashboardOverview }),
       getOverview: async () => {
-        const metrics = await requestData<DashboardMetrics>(client, { method: 'GET', path: apiEndpoints.dashboardOverview })
+        const [metrics, fleetSnapshot, ordersData] = await Promise.all([
+          requestData<DashboardMetrics>(client, { method: 'GET', path: apiEndpoints.dashboardOverview }),
+          liveTrackingService.getSnapshot().catch(() => null),
+          requestData<readonly OperationsOrder[]>(client, { method: 'GET', path: `${apiEndpoints.orders}?page=1&pageSize=6` }).catch(() => []),
+        ])
+
+        const recentDeliveries: RecentDelivery[] = ordersData
+          .filter((order) => order.status === 'in_transit' || order.status === 'delivered')
+          .slice(0, 5)
+          .map((order) => ({
+            id: order.referenceCode ?? order.id,
+            driverId: 'assigned',
+            driverName: order.assignedDriverName ?? 'Assigned driver',
+            driverStatus: (order.status === 'in_transit' ? 'on_trip' : 'available') as RecentDelivery['driverStatus'],
+            zone: order.dropoff.label,
+            etaMinutes: order.estimatedDeliveryMinutes,
+            status: order.status as 'in_transit' | 'delivered',
+          }))
+
+        const busyDrivers = Math.max(0, metrics.totalDrivers - metrics.availableDrivers)
+
         return {
           metrics: [
-            { id: 'activeDeliveries', label: 'Active Deliveries', value: String(metrics.activeDeliveries), trend: `${metrics.pendingRequests} pending`, trendDirection: 'neutral' as const },
-            { id: 'onlineDrivers', label: 'Available Drivers', value: `${metrics.availableDrivers}/${metrics.totalDrivers}`, trend: 'From persisted driver status', trendDirection: 'neutral' as const },
-            { id: 'averageEta', label: 'Completed Deliveries', value: String(metrics.completedDeliveries), trend: 'Persisted order records', trendDirection: 'neutral' as const },
-            { id: 'onTimeRate', label: 'On-time Rate', value: metrics.onTime.rate === null ? '—' : `${metrics.onTime.rate}%`, trend: `${metrics.onTime.evaluatedDeliveries} evaluated`, trendDirection: 'neutral' as const },
+            { id: 'activeDeliveries', label: 'Active Deliveries', value: String(metrics.activeDeliveries), trend: `${metrics.pendingRequests} pending requests`, trendDirection: 'neutral' as const },
+            { id: 'onlineDrivers', label: 'Online Drivers', value: `${metrics.availableDrivers}/${metrics.totalDrivers}`, trend: `${metrics.availableDrivers} available / ${busyDrivers} on trip`, trendDirection: 'neutral' as const },
+            { id: 'averageEta', label: 'Completed Deliveries', value: String(metrics.completedDeliveries), trend: 'Live database records', trendDirection: 'neutral' as const },
+            { id: 'onTimeRate', label: 'On-Time Rate', value: metrics.onTime.rate === null ? '—' : `${metrics.onTime.rate}%`, trend: metrics.onTime.rate === null ? 'No delivered orders yet' : `${metrics.onTime.evaluatedDeliveries} evaluated`, trendDirection: metrics.onTime.rate === null ? ('neutral' as const) : ('positive' as const) },
           ],
-          fleetMarkers: [],
-          recentDeliveries: [],
+          fleetMarkers: fleetSnapshot?.markers ?? [],
+          recentDeliveries,
         }
       },
     },
     drivers: {
-      create: (input: CreateDriverInput) => requestData<FleetDriver>(client, { method: 'POST', path: apiEndpoints.drivers, body: input }),
+      create: (input: CreateDriverInput) => requestData<FleetDriver & { invitationToken?: string; invitationExpiresAt?: string }>(client, { method: 'POST', path: apiEndpoints.drivers, body: input }),
       list: () => requestData<readonly FleetDriver[]>(client, { method: 'GET', path: apiEndpoints.drivers }),
       update: (driverId: string, input: UpdateDriverInput) => requestData<FleetDriver>(client, { method: 'PATCH', path: apiEndpoints.driver(driverId), body: input }),
     },
@@ -89,6 +110,7 @@ export function createRestServices(client: ApiClient): AppServices {
     notifications: {
       list: (type?: NotificationType) => requestData<{ notifications: readonly AppNotification[]; unreadCount: number }>(client, { method: 'GET', path: `${apiEndpoints.notifications}${type ? `?type=${encodeURIComponent(type)}` : ''}` }),
       markRead: (notificationId: string) => requestData<{ notifications: readonly AppNotification[]; unreadCount: number }>(client, { method: 'POST', path: apiEndpoints.notificationRead(notificationId) }),
+      markAllRead: () => requestData<{ notifications: readonly AppNotification[]; unreadCount: number }>(client, { method: 'POST', path: apiEndpoints.notificationsReadAll }),
       getPreferences: () => requestData<readonly { type: NotificationType; enabled: boolean }[]>(client, { method: 'GET', path: apiEndpoints.notificationPreferences }),
       savePreference: (type: NotificationType, enabled: boolean) => requestData<readonly { type: NotificationType; enabled: boolean }[]>(client, { method: 'PATCH', path: apiEndpoints.notificationPreferences, body: { type, enabled } }),
     },
