@@ -10,7 +10,7 @@ interface OrdersTableProps {
 }
 
 const columns: readonly TableColumn<OperationsOrder>[] = [
-  { id: 'order', header: 'Order', className: 'w-[13%]', cell: (order) => <strong className="text-[12px]">#{order.id}</strong> },
+  { id: 'order', header: 'Order', className: 'w-[13%]', cell: (order) => <strong className="break-all text-[12px]">#{order.referenceCode ?? order.id}</strong> },
   { id: 'customer', header: 'Customer', className: 'w-[18%]', cell: (order) => <span className="text-[12px]">{order.customerName}</span> },
   { id: 'route', header: 'Route', className: 'w-[27%]', cell: (order) => <span className="inline-flex items-center gap-1 text-[12px] text-text-secondary"><span>{order.pickup.label.split(',')[0]}</span><ArrowRight size={12} aria-hidden="true" /><span>{order.dropoff.label.split(',')[0]}</span></span> },
   { id: 'priority', header: 'Priority', className: 'w-[15%]', cell: (order) => <OrderPriorityBadge priority={order.priority} /> },
