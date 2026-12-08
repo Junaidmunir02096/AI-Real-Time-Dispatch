@@ -108,19 +108,21 @@ export function DriverFormModal({ driver, isOpen, onClose, onSave }: DriverFormM
           }}
           placeholder="e.g. BWP-1204"
         />
-        <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1.5 text-sm font-medium text-text-primary" htmlFor="driver-form-status">
-            Availability
-            <select
-              id="driver-form-status"
-              value={fields.status}
-              onChange={(event) => update('status', event.target.value as DriverStatus)}
-              className="h-11 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary outline-none focus:border-brand-primary"
-            >
-              <option value="available">Available</option>
-              <option value="offline">Offline</option>
-            </select>
-          </label>
+        <div className={driver ? 'grid gap-3' : 'grid grid-cols-2 gap-3'}>
+          {!driver && (
+            <label className="grid gap-1.5 text-sm font-medium text-text-primary" htmlFor="driver-form-status">
+              Availability
+              <select
+                id="driver-form-status"
+                value={fields.status}
+                onChange={(event) => update('status', event.target.value as DriverStatus)}
+                className="h-11 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary outline-none focus:border-brand-primary"
+              >
+                <option value="available">Available</option>
+                <option value="offline">Offline</option>
+              </select>
+            </label>
+          )}
           <label className="grid gap-1.5 text-sm font-medium text-text-primary" htmlFor="driver-form-capacity">
             Capacity
             <select

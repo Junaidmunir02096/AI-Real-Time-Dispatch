@@ -52,7 +52,7 @@ export const driverDirectoryService = {
     return { ...parseDriver(raw), invitationToken: raw.invitationToken, invitationExpiresAt: raw.invitationExpiresAt }
   },
   async update(driverId: string, input: UpdateDriverInput, version: number, csrfToken: string) {
-    const { email: _email, ...profile } = input
+    const { email: _email, status: _status, ...profile } = input
     const data = await browserApiRequest(`/drivers/${driverId}`, { method: 'PATCH', body: JSON.stringify({ ...profile, version }) }, csrfToken)
     return parseDriver(data)
   },
