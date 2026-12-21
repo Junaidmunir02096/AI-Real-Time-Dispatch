@@ -1,0 +1,89 @@
+{
+  "modelVersion": "eta-gbr-v1",
+  "featureSchemaVersion": "v1",
+  "dataSource": "synthetic_simulation_v1",
+  "seed": 42,
+  "splitSizes": {
+    "train": 2100,
+    "validation": 450,
+    "test": 450
+  },
+  "selectedHyperparameters": {
+    "max_depth": 4,
+    "learning_rate": 0.1,
+    "max_iter": 200
+  },
+  "residualInterval80": {
+    "q10": -3.493,
+    "q90": 4.656
+  },
+  "testMetrics": {
+    "global_median": {
+      "mae_minutes": 12.332,
+      "rmse_minutes": 16.655,
+      "median_ae_minutes": 9.61,
+      "p95_ae_minutes": 31.21
+    },
+    "haversine_fixed_speed": {
+      "mae_minutes": 8.841,
+      "rmse_minutes": 11.276,
+      "median_ae_minutes": 7.494,
+      "p95_ae_minutes": 21.14
+    },
+    "ridge_regression": {
+      "mae_minutes": 3.653,
+      "rmse_minutes": 5.19,
+      "median_ae_minutes": 2.675,
+      "p95_ae_minutes": 10.051
+    },
+    "gradient_boosting": {
+      "mae_minutes": 2.615,
+      "rmse_minutes": 3.582,
+      "median_ae_minutes": 2.002,
+      "p95_ae_minutes": 6.708
+    }
+  },
+  "segmentAnalysis": {
+    "short_lt_5km": {
+      "count": 115,
+      "haversine_mae": 6.635,
+      "gbr_mae": 1.992
+    },
+    "medium_5_to_15km": {
+      "count": 263,
+      "haversine_mae": 8.843,
+      "gbr_mae": 2.36
+    },
+    "long_gt_15km": {
+      "count": 72,
+      "haversine_mae": 12.357,
+      "gbr_mae": 4.543
+    }
+  },
+  "featureImportance": [
+    {
+      "feature": "distance_km",
+      "importance_mae_drop": 1.5355
+    },
+    {
+      "feature": "driver_active_orders",
+      "importance_mae_drop": 0.2385
+    },
+    {
+      "feature": "hour_of_day",
+      "importance_mae_drop": 0.0883
+    },
+    {
+      "feature": "vehicle_type_code",
+      "importance_mae_drop": 0.0636
+    },
+    {
+      "feature": "is_weekend",
+      "importance_mae_drop": 0.0019
+    },
+    {
+      "feature": "order_priority_code",
+      "importance_mae_drop": 0.0003
+    }
+  ]
+}

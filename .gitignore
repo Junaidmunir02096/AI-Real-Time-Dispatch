@@ -18,6 +18,10 @@ backend/src/generated/prisma
 .env.*
 !.env.example
 
+# Python
+__pycache__/
+*.pyc
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

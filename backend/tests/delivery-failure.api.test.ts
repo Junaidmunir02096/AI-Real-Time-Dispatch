@@ -111,7 +111,7 @@ test(
         .post(`/api/v1/delivery/orders/${orderId}/failure`)
         .set('X-CSRF-Token', driverCsrf)
         .send({ reason: 'recipient_unavailable', notes: 'Nobody answered the door.' })
-        .expect(200)
+        .expect(201)
 
       assert.equal(failureResponse.body.data.status, 'failed', 'failure response status should be failed')
       assert.equal(failureResponse.body.data.reason, 'recipient_unavailable', 'failure reason should match')
@@ -170,7 +170,7 @@ test(
         .post(`/api/v1/delivery/orders/${orderId}/failure`)
         .set('X-CSRF-Token', driverCsrf)
         .send({ reason: 'other', notes: 'Second failure for past-time guard test.' })
-        .expect(200)
+        .expect(201)
       await dispatcherAgent
         .post(`/api/v1/delivery/orders/${orderId}/retry`)
         .set('X-CSRF-Token', dispatcherCsrf)

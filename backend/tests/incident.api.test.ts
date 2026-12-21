@@ -113,8 +113,8 @@ test(
         id: string
         type: string
         status: string
-        driverId: string | null
-        orderId: string | null
+        driver: { id: string } | null
+        order: { id: string } | null
         recommendations: { id: string; action: string; status: string }[]
       }[] = scanResponse.body.data
 
@@ -122,7 +122,7 @@ test(
 
       // Find the driver_offline incident for our test driver
       const driverOfflineIncident = incidents.find(
-        (incident) => incident.type === 'driver_offline' && incident.driverId === createdDriverId,
+        (incident) => incident.type === 'driver_offline' && incident.driver?.id === createdDriverId,
       )
       assert.ok(driverOfflineIncident, 'driver_offline incident should be detected for the offline test driver')
       assert.equal(driverOfflineIncident.status, IncidentStatus.OPEN.toLowerCase(), 'new incident status should be open')
@@ -165,7 +165,7 @@ test(
       const offlineIncident2 = incidents2.find(
         (incident) =>
           incident.type === 'driver_offline' &&
-          incident.driverId === createdDriverId &&
+          incident.driver?.id === createdDriverId &&
           incident.recommendations.some((rec) => rec.action === 'reassign_unpicked' && rec.status === 'proposed'),
       )
 
@@ -199,7 +199,7 @@ test(
       const listedIncidents: typeof incidents = listResponse.body.data
       assert.ok(Array.isArray(listedIncidents), 'GET /incidents should return an array')
       const listedOfflineIncident = listedIncidents.find(
-        (incident) => incident.driverId === createdDriverId && incident.type === 'driver_offline',
+        (incident) => incident.driver?.id === createdDriverId && incident.type === 'driver_offline',
       )
       assert.ok(listedOfflineIncident, 'persisted driver_offline incident should appear in list')
     } finally {

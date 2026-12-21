@@ -44,7 +44,7 @@ export function DelayRiskPage() {
   const predictions = risks.data ?? []
   return <section aria-labelledby="delay-risk-title">
     <header className="flex flex-wrap items-start justify-between gap-4">
-      <div><h1 id="delay-risk-title" className="text-[27px] font-bold leading-tight tracking-tight text-text-primary">At-Risk Deliveries</h1><p className="mt-2 text-[13px] text-text-secondary">Transparent deadline rules identify deliveries that need operational attention. This view does not claim trained ML confidence.</p></div>
+      <div><h1 id="delay-risk-title" className="text-[27px] font-bold leading-tight tracking-tight text-text-primary">At-Risk Deliveries</h1><p className="mt-2 text-[13px] text-text-secondary">ML ETA estimates (with transparent deadline-rule fallback) identify deliveries that need operational attention.</p></div>
       <Button variant="secondary" onClick={() => void scan()}><RefreshCw size={16} aria-hidden="true" />Run risk scan</Button>
     </header>
     {notice && <InlineNotice onDismiss={() => setNotice(null)}>{notice}</InlineNotice>}

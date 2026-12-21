@@ -316,7 +316,8 @@ export interface DelayRiskPrediction {
 export interface DashboardDispatchRecommendation {
   assignmentId: string
   orderId: string
-  priority: Extract<OrderPriority, 'high' | 'urgent'>
+  referenceCode?: string
+  priority: OrderPriority
   pickupLabel: string
   dropoffLabel: string
   driverId: string

@@ -2,7 +2,7 @@ import { apiEndpoints, type ApiClient, type ApiRequest } from '../api-contract'
 import { isRecord } from '../browser-api'
 import { liveTrackingService } from '../live-tracking-service'
 import type { AppServices, AssignmentApprovalInput, CreateDriverInput, CreateOrderInput, UpdateDriverInput, UpdateOrderInput } from '../contracts'
-import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationPolicy, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardMetrics, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RecentDelivery, RoutePlanRecommendation, WorkspaceSettings } from '../../types/dispatch'
+import type { AnalyticsRange, AnalyticsReport, AppNotification, Assignment, AutomationCenter, AutomationMode, AutomationPolicy, AutomationWorkflow, CompanySettings, CopilotAnswer, DashboardMetrics, DashboardOverview, DelayRiskPrediction, DispatchOrder, DispatchPreferences, DispatchRecommendation, FleetDriver, FleetSnapshot, ImportHistoryItem, ImportPreview, NotificationSettings, NotificationType, OperationalIncident, OperationalReport, OperationsOrder, RecentDelivery, RoutePlanRecommendation, WorkspaceSettings } from '../../types/dispatch'
 
 const requestData = async <T>(client: ApiClient, request: ApiRequest) => (await client.request<T>(request)).body.data
 
@@ -58,11 +58,47 @@ export function createRestServices(client: ApiClient): AppServices {
     dashboard: {
       getMetrics: () => requestData<DashboardMetrics>(client, { method: 'GET', path: apiEndpoints.dashboardOverview }),
       getOverview: async () => {
-        const [metrics, fleetSnapshot, ordersData] = await Promise.all([
+        const [metrics, fleetSnapshot, ordersData, pendingOrders] = await Promise.all([
           requestData<DashboardMetrics>(client, { method: 'GET', path: apiEndpoints.dashboardOverview }),
           liveTrackingService.getSnapshot().catch(() => null),
           requestData<readonly OperationsOrder[]>(client, { method: 'GET', path: `${apiEndpoints.orders}?page=1&pageSize=6` }).catch(() => []),
+          requestData<readonly DispatchOrder[]>(client, { method: 'GET', path: `${apiEndpoints.pendingOrders}&page=1&pageSize=1` }).catch(() => []),
         ])
+
+        const topPendingOrder = pendingOrders[0]
+        let dispatchRecommendation: DashboardOverview['dispatchRecommendation']
+        if (topPendingOrder) {
+          const recResponse = await requestData<{
+            policies?: {
+              workloadAware?: {
+                candidates?: readonly {
+                  driverId: string
+                  driverName: string
+                  pickupEtaMinutes: number
+                  activeOrderCount: number
+                  score: number
+                }[]
+              }
+            }
+          }>(client, { method: 'POST', path: apiEndpoints.assignmentRecommendation(topPendingOrder.id) }).catch(() => null)
+          const topCandidate = recResponse?.policies?.workloadAware?.candidates?.[0]
+          if (topCandidate) {
+            dispatchRecommendation = {
+              assignmentId: `rec-${topPendingOrder.id}`,
+              orderId: topPendingOrder.id,
+              referenceCode: topPendingOrder.referenceCode,
+              priority: topPendingOrder.priority,
+              pickupLabel: topPendingOrder.pickup.label,
+              dropoffLabel: topPendingOrder.dropoff.label,
+              driverId: topCandidate.driverId,
+              driverName: topCandidate.driverName,
+              driverStatus: 'available',
+              activeOrderCount: topCandidate.activeOrderCount,
+              pickupEtaMinutes: topCandidate.pickupEtaMinutes,
+              confidence: Math.max(0, Math.min(1, topCandidate.score / 100)),
+            }
+          }
+        }
 
         const recentDeliveries: RecentDelivery[] = ordersData
           .filter((order) => order.status === 'in_transit' || order.status === 'delivered')
@@ -87,6 +123,7 @@ export function createRestServices(client: ApiClient): AppServices {
             { id: 'onTimeRate', label: 'On-Time Rate', value: metrics.onTime.rate === null ? '—' : `${metrics.onTime.rate}%`, trend: metrics.onTime.rate === null ? 'No delivered orders yet' : `${metrics.onTime.evaluatedDeliveries} evaluated`, trendDirection: metrics.onTime.rate === null ? ('neutral' as const) : ('positive' as const) },
           ],
           fleetMarkers: fleetSnapshot?.markers ?? [],
+          dispatchRecommendation,
           recentDeliveries,
         }
       },
