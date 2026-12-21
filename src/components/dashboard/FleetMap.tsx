@@ -100,6 +100,7 @@ export function FleetMap({ className, markers, onMarkerSelect, selectedMarkerId,
               key={marker.id}
               position={[lat, lng]}
               icon={createMarkerIcon(marker.tone, isSelected)}
+              title={`${marker.label} (${marker.status.replace('_', ' ')})`}
               eventHandlers={{
                 click: () => onMarkerSelect(marker),
               }}

@@ -1,3 +1,4 @@
+import { env } from '../config/env.js'
 import { prisma } from '../database/prisma.js'
 import { AppError } from '../errors/app-error.js'
 import { AssignmentStatus, DeliveryEventType, DriverStatus, OrderPriority, OrderStatus, UserRole } from '../generated/prisma/enums.js'
@@ -273,6 +274,14 @@ export async function transitionOrder(
   simulatedAt?: Date,
   driverLocation?: { latitude: number; longitude: number; label?: string | undefined },
 ) {
+  if ((simulatedAt !== undefined || driverLocation !== undefined) && env.NODE_ENV === 'production' && !env.ALLOW_SIMULATION_ENDPOINTS) {
+    throw new AppError({
+      code: 'SIMULATION_DISABLED_IN_PRODUCTION',
+      message: 'Simulation fields are disabled in production.',
+      statusCode: 403,
+    })
+  }
+
   return prisma.$transaction(async (transaction) => {
     const current = await findOrderById(transaction, context.user.organization.id, orderId)
     if (!current) throw orderNotFound()
@@ -297,6 +306,13 @@ export async function transitionOrder(
     }
 
     const occurredAt = simulatedAt ?? new Date()
+    if (target === OrderStatus.DELIVERED && simulatedAt && assignment.startedAt && simulatedAt.getTime() < assignment.startedAt.getTime()) {
+      throw new AppError({
+        code: 'INVALID_SIMULATED_TIMESTAMP',
+        message: 'Simulated delivery time cannot precede pickup start time.',
+        statusCode: 422,
+      })
+    }
     if (target === OrderStatus.IN_TRANSIT) {
       await updateAssignmentStatus(transaction, assignment.id, AssignmentStatus.ACTIVE, { startedAt: occurredAt })
       await updateDriverStatus(transaction, assignment.driverId, DriverStatus.ON_TRIP)

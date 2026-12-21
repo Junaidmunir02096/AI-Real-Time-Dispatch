@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowUpRight, Check, Clock3, Radio, TrendingUp } from 'lucide-react'
+import { useAuth } from '../auth/useAuth'
 import { AiDispatchQueue } from '../components/dashboard/AiDispatchQueue'
 import { FleetMap } from '../components/dashboard/FleetMap'
 import { RecentDeliveriesTable } from '../components/dashboard/RecentDeliveriesTable'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { InlineNotice } from '../components/ui/InlineNotice'
 import { ErrorState, PageLoadingSkeleton } from '../components/ui/States'
 import { Modal } from '../components/ui/Modal'
 import { StatCard } from '../components/ui/StatCard'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { useServiceResource } from '../hooks/useServiceResource'
 import { activeDataSource, appServices } from '../services'
+import { dispatchService } from '../services/dispatch-service'
 import { subscribeToFleetUpdates } from '../services/notification-realtime'
 import type { FleetMapMarker, RecentDelivery } from '../types/dispatch'
 
@@ -19,8 +22,11 @@ const metricIcons = { activeDeliveries: TrendingUp, onlineDrivers: Radio, averag
 type DashboardDialog = 'assignment' | 'deliveries' | 'delivery' | null
 
 export function DashboardPage() {
+  const { csrfToken } = useAuth()
   const [dialog, setDialog] = useState<DashboardDialog>(null)
   const [assignmentApproved, setAssignmentApproved] = useState(false)
+  const [isApproving, setIsApproving] = useState(false)
+  const [approvalError, setApprovalError] = useState<string | null>(null)
   const [selectedDelivery, setSelectedDelivery] = useState<RecentDelivery | null>(null)
   const [selectedMarker, setSelectedMarker] = useState<FleetMapMarker | null>(null)
   const [currentTime, setCurrentTime] = useState(() => new Date())
@@ -43,9 +49,36 @@ export function DashboardPage() {
     return unsubscribe
   }, [reloadOverview])
 
-  const closeDialog = () => setDialog(null)
+  const closeDialog = () => {
+    setApprovalError(null)
+    setDialog(null)
+  }
   const openDelivery = (delivery: RecentDelivery) => { setSelectedDelivery(delivery); setDialog('delivery') }
-  const approveAssignment = () => { setAssignmentApproved(true); closeDialog() }
+  const approveAssignment = async () => {
+    const recommendation = overview.data?.dispatchRecommendation
+    if (!recommendation) return
+    if (activeDataSource !== 'rest') {
+      setAssignmentApproved(true)
+      closeDialog()
+      return
+    }
+    if (!csrfToken) {
+      setApprovalError('Your session is missing a CSRF token. Refresh and try again.')
+      return
+    }
+    setApprovalError(null)
+    setIsApproving(true)
+    try {
+      await dispatchService.approve(recommendation.orderId, csrfToken)
+      setAssignmentApproved(true)
+      closeDialog()
+      await reloadOverview()
+    } catch (reason) {
+      setApprovalError(reason instanceof Error ? reason.message : 'Unable to approve the assignment.')
+    } finally {
+      setIsApproving(false)
+    }
+  }
 
   if (overview.loading) return <PageLoadingSkeleton />
   if (overview.error || !overview.data) return <ErrorState message={overview.error?.message ?? 'Dashboard data is unavailable.'} />
@@ -125,11 +158,11 @@ export function DashboardPage() {
           )}
         </Card>
         {dispatchRecommendation ? (
-          <AiDispatchQueue recommendation={dispatchRecommendation} isApproved={assignmentApproved} onReview={() => setDialog('assignment')} />
+          <AiDispatchQueue recommendation={dispatchRecommendation} isApproved={assignmentApproved} isLive={activeDataSource === 'rest'} onReview={() => setDialog('assignment')} />
         ) : (
           <Card className="min-h-[402px]" padding="md">
             <h2 className="text-[18px] font-bold leading-tight text-text-primary">Dispatch Queue</h2>
-            <p className="mt-3 text-xs text-text-secondary">No persisted recommendation is available for this dashboard snapshot.</p>
+            <p className="mt-3 text-xs text-text-secondary">No pending unassigned orders require a recommendation right now.</p>
           </Card>
         )}
       </div>
@@ -139,7 +172,7 @@ export function DashboardPage() {
       <Modal title="Review AI assignment" isOpen={dialog === 'assignment'} onClose={closeDialog}>
         {dispatchRecommendation && (
           <>
-            <p>Assign order #{dispatchRecommendation.orderId} from {dispatchRecommendation.pickupLabel} to {dispatchRecommendation.dropoffLabel}.</p>
+            <p>Assign order #{dispatchRecommendation.referenceCode ?? dispatchRecommendation.orderId} from {dispatchRecommendation.pickupLabel} to {dispatchRecommendation.dropoffLabel}.</p>
             <div className="mt-4 rounded-control bg-surface-muted p-3">
               <div className="flex items-center justify-between gap-4">
                 <span className="font-semibold text-text-primary">{dispatchRecommendation.driverName}</span>
@@ -151,9 +184,10 @@ export function DashboardPage() {
                 <span>{dispatchRecommendation.activeOrderCount} active orders</span>
               </p>
             </div>
+            {approvalError && <div className="mt-4"><InlineNotice tone="danger" onDismiss={() => setApprovalError(null)}>{approvalError}</InlineNotice></div>}
             <div className="mt-5 flex flex-wrap justify-end gap-3">
-              <Button variant="secondary" onClick={closeDialog}>Cancel</Button>
-              <Button onClick={approveAssignment}>Approve assignment <ArrowUpRight size={15} aria-hidden="true" /></Button>
+              <Button variant="secondary" onClick={closeDialog} disabled={isApproving}>Cancel</Button>
+              <Button onClick={() => void approveAssignment()} isLoading={isApproving}>Approve assignment <ArrowUpRight size={15} aria-hidden="true" /></Button>
             </div>
           </>
         )}

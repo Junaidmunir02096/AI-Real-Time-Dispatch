@@ -1,11 +1,12 @@
 import { prisma } from '../database/prisma.js'
-import { OrderStatus, UserRole } from '../generated/prisma/enums.js'
+import { AssignmentStatus, OrderStatus, UserRole } from '../generated/prisma/enums.js'
 import { createAuditLog } from '../repositories/audit.repository.js'
 import { acknowledgePrediction, listPredictions, upsertPrediction } from '../repositories/delay-risk.repository.js'
 import { notifyOrganizationRoles, NotificationType } from './notification.service.js'
 import { AppError } from '../errors/app-error.js'
 import type { AuthenticationContext } from '../types/auth.js'
 import { predictDelayRisk } from './delay-risk-engine.js'
+import { haversineDistanceKm, predictEtaWithFallback } from './ml-eta-client.js'
 
 const cooldownMs = 30 * 60_000
 
@@ -34,17 +35,55 @@ export async function scanDelayRisks(context: AuthenticationContext, requestId: 
   const now = new Date()
   const orders = await prisma.order.findMany({
     where: { organizationId, status: { in: [OrderStatus.ASSIGNED, OrderStatus.IN_TRANSIT] } },
-    select: { id: true, referenceCode: true, status: true, promisedDeliveryAt: true, estimatedDeliveryMinutes: true },
+    select: {
+      id: true,
+      referenceCode: true,
+      status: true,
+      priority: true,
+      pickupLatitude: true,
+      pickupLongitude: true,
+      dropoffLatitude: true,
+      dropoffLongitude: true,
+      promisedDeliveryAt: true,
+      estimatedDeliveryMinutes: true,
+      assignments: {
+        where: { status: { in: [AssignmentStatus.APPROVED, AssignmentStatus.ACTIVE] } },
+        take: 1,
+        select: {
+          driver: {
+            select: {
+              vehicleType: true,
+              _count: { select: { assignments: { where: { status: { in: [AssignmentStatus.APPROVED, AssignmentStatus.ACTIVE] } } } } },
+            },
+          },
+        },
+      },
+    },
   })
   const previous = new Map((await listPredictions(prisma, organizationId)).map((prediction) => [prediction.orderId, prediction]))
   for (const order of orders) {
+    const activeDriver = order.assignments[0]?.driver
+    const hasCoords = order.pickupLatitude !== null && order.pickupLongitude !== null && order.dropoffLatitude !== null && order.dropoffLongitude !== null
+    const distanceKm = hasCoords
+      ? haversineDistanceKm(Number(order.pickupLatitude), Number(order.pickupLongitude), Number(order.dropoffLatitude), Number(order.dropoffLongitude))
+      : 0
+    const etaPrediction = await predictEtaWithFallback({
+      distanceKm,
+      driverActiveOrders: activeDriver?._count.assignments ?? 1,
+      orderPriority: order.priority,
+      hourOfDay: now.getUTCHours(),
+      isWeekend: now.getUTCDay() === 0 || now.getUTCDay() === 6,
+      vehicleType: activeDriver?.vehicleType ?? 'motorcycle',
+      fallbackMinutes: order.estimatedDeliveryMinutes,
+    })
     const result = predictDelayRisk({
       orderId: order.id,
       referenceCode: order.referenceCode,
       status: order.status,
       deadlineAt: order.promisedDeliveryAt,
-      estimatedDeliveryMinutes: order.estimatedDeliveryMinutes,
+      estimatedDeliveryMinutes: etaPrediction.estimatedDeliveryMinutes,
       now,
+      method: etaPrediction.method,
     })
     const prior = previous.get(order.id)
     const shouldAlert = (result.riskLevel === 'high' || result.riskLevel === 'medium')
@@ -54,7 +93,7 @@ export async function scanDelayRisks(context: AuthenticationContext, requestId: 
       orderId: order.id,
       riskLevel: result.riskLevel,
       method: result.method,
-      modelVersion: result.method,
+      modelVersion: etaPrediction.modelVersion,
       predictionAt: now,
       deadlineAt: result.deadlineAt,
       forecastDeliveryAt: result.forecastDeliveryAt,

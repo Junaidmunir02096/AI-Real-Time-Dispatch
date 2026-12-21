@@ -9,6 +9,7 @@ export interface DelayRiskInput {
   deadlineAt: Date | null
   estimatedDeliveryMinutes: number | null
   now: Date
+  method?: string
 }
 
 export interface DelayRiskResult {
@@ -19,7 +20,7 @@ export interface DelayRiskResult {
   forecastDeliveryAt: Date | null
   explanation: string
   suggestedAction: string
-  method: typeof DELAY_RISK_METHOD
+  method: string
 }
 
 export function predictDelayRisk(input: DelayRiskInput): DelayRiskResult {
@@ -48,5 +49,6 @@ export function predictDelayRisk(input: DelayRiskInput): DelayRiskResult {
     : riskLevel === 'medium'
       ? 'Monitor the delivery closely and review the route or driver status.'
       : 'Continue monitoring; no intervention is indicated by this rule.'
-  return { orderId: input.orderId, referenceCode: input.referenceCode, riskLevel, deadlineAt: input.deadlineAt, forecastDeliveryAt, explanation, suggestedAction, method: DELAY_RISK_METHOD }
+  const method = input.method ?? DELAY_RISK_METHOD
+  return { orderId: input.orderId, referenceCode: input.referenceCode, riskLevel, deadlineAt: input.deadlineAt, forecastDeliveryAt, explanation, suggestedAction, method }
 }
