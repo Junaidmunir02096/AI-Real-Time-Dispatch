@@ -25,7 +25,7 @@ export function AppTopbar({ onMenuToggle, onNotifications, unreadNotificationCou
   const handleLogout = async () => { setIsLoggingOut(true); try { await logout() } finally { setIsLoggingOut(false) } }
 
   return (
-    <header className={`relative flex items-center justify-between border-b border-border-subtle bg-white px-4 transition-[height] sm:px-7 ${isMobileSearchOpen ? 'h-[130px] items-start pt-[19px] sm:h-[78px] sm:items-center sm:pt-0' : 'h-[78px]'}`}>
+    <header className={`relative flex items-center justify-between border-b border-border-subtle bg-surface-card px-4 transition-[height] sm:px-7 ${isMobileSearchOpen ? 'h-[130px] items-start pt-[19px] sm:h-[78px] sm:items-center sm:pt-0' : 'h-[78px]'}`}>
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" className="size-10 !px-0 md:hidden" aria-label="Open navigation" onClick={onMenuToggle}>
           <Menu size={19} />

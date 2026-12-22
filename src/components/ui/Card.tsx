@@ -5,5 +5,5 @@ interface CardProps extends HTMLAttributes<HTMLElement> { children: ReactNode; p
 const paddingClasses = { none: '', sm: 'p-4', md: 'p-5', lg: 'p-6' }
 
 export function Card({ children, className, padding = 'md', ...props }: CardProps) {
-  return <section className={cn('rounded-card border border-border-default bg-white', paddingClasses[padding], className)} {...props}>{children}</section>
+  return <section className={cn('rounded-card border border-border-default bg-surface-card', paddingClasses[padding], className)} {...props}>{children}</section>
 }

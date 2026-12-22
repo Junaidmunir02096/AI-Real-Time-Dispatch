@@ -56,13 +56,13 @@ export function Modal({ children, isOpen, onClose, title }: ModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-text-primary/35 p-4"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-xs"
       role="presentation"
       onMouseDown={() => onCloseRef.current()}
     >
       <section
         ref={dialogRef}
-        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-card bg-white p-5 shadow-modal sm:p-6"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-card border border-border-default bg-surface-card p-5 shadow-modal sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"

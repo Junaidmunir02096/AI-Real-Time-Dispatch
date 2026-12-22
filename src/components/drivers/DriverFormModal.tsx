@@ -116,7 +116,7 @@ export function DriverFormModal({ driver, isOpen, onClose, onSave }: DriverFormM
                 id="driver-form-status"
                 value={fields.status}
                 onChange={(event) => update('status', event.target.value as DriverStatus)}
-                className="h-11 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary outline-none focus:border-brand-primary"
+                className="h-11 rounded-control border border-border-default bg-surface-card px-3 text-sm font-normal text-text-primary outline-none focus:border-brand-primary"
               >
                 <option value="available">Available</option>
                 <option value="offline">Offline</option>
@@ -129,7 +129,7 @@ export function DriverFormModal({ driver, isOpen, onClose, onSave }: DriverFormM
               id="driver-form-capacity"
               value={fields.capacity}
               onChange={(event) => update('capacity', Number(event.target.value))}
-              className="h-11 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary outline-none focus:border-brand-primary"
+              className="h-11 rounded-control border border-border-default bg-surface-card px-3 text-sm font-normal text-text-primary outline-none focus:border-brand-primary"
             >
               <option value="1">1 order</option>
               <option value="2">2 orders</option>

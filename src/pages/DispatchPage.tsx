@@ -169,22 +169,22 @@ export function DispatchPage() {
         />
 
         {pendingOrders.length === 0 ? (
-          <div className="min-h-[462px] xl:min-h-[590px] grid place-items-center rounded-card border border-border-default bg-white p-8">
+          <div className="min-h-[462px] xl:min-h-[590px] grid place-items-center rounded-card border border-border-default bg-surface-card p-8">
             <p className="text-sm text-text-secondary">No pending orders to dispatch. Click &ldquo;Create New Order&rdquo; to add one.</p>
           </div>
         ) : recommendation.loading || (!recommendation.error && Boolean(recommendation.data) && Boolean(selectedOrder) && recommendation.data?.orderId !== selectedOrder?.id) ? (
-          <div className="min-h-[462px] xl:min-h-[590px] p-6 rounded-card border border-border-default bg-white">
+          <div className="min-h-[462px] xl:min-h-[590px] p-6 rounded-card border border-border-default bg-surface-card">
             <PageLoadingSkeleton rows={2} />
           </div>
         ) : recommendation.error ? (
-          <div className="min-h-[462px] xl:min-h-[590px] grid place-items-center rounded-card border border-border-default bg-white p-8">
+          <div className="min-h-[462px] xl:min-h-[590px] grid place-items-center rounded-card border border-border-default bg-surface-card p-8">
             <ErrorState
               message={recommendation.error.message}
               onRetry={() => void recommendation.reload()}
             />
           </div>
         ) : !selectedRecommendation || !recommendedDriver ? (
-          <div className="min-h-[462px] xl:min-h-[590px] grid place-items-center rounded-card border border-border-default bg-white p-8 text-center">
+          <div className="min-h-[462px] xl:min-h-[590px] grid place-items-center rounded-card border border-border-default bg-surface-card p-8 text-center">
             <p className="text-sm font-semibold text-text-primary">No eligible driver available</p>
             <p className="mt-1 text-xs text-text-secondary">All drivers may be off duty, at full capacity, or too far away for this order.</p>
           </div>

@@ -17,5 +17,5 @@ const toneStyles = {
 
 export function InlineNotice({ children, onDismiss, tone = 'success' }: InlineNoticeProps) {
   const Icon = tone === 'success' ? CheckCircle2 : tone === 'danger' || tone === 'warning' ? AlertCircle : Info
-  return <div className={cn('mb-4 flex items-center gap-2.5 rounded-control border px-3.5 py-2.5 text-xs font-medium', toneStyles[tone])} role="status"><Icon size={16} aria-hidden="true" /><span className="min-w-0 flex-1">{children}</span>{onDismiss && <button type="button" className="grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-white/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current" aria-label="Dismiss notification" onClick={onDismiss}><X size={15} aria-hidden="true" /></button>}</div>
+  return <div className={cn('mb-4 flex items-center gap-2.5 rounded-control border px-3.5 py-2.5 text-xs font-medium', toneStyles[tone])} role="status"><Icon size={16} aria-hidden="true" /><span className="min-w-0 flex-1">{children}</span>{onDismiss && <button type="button" className="grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current" aria-label="Dismiss notification" onClick={onDismiss}><X size={15} aria-hidden="true" /></button>}</div>
 }

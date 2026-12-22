@@ -146,7 +146,7 @@ export function LocationInput({
           id={listId}
           role="listbox"
           aria-label={label ?? 'Location suggestions'}
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-control border border-border-default bg-white p-1 shadow-xl ring-1 ring-black/5"
+          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-control border border-border-default bg-surface-card p-1 shadow-xl ring-1 ring-white/5"
         >
           {suggestions.map((suggestion, index) => (
             <li key={suggestion.id} role="option" aria-selected={index === activeIndex}>

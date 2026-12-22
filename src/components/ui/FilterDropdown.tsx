@@ -128,7 +128,7 @@ export function FilterDropdown<T extends string = string>({
         onClick={toggleDropdown}
         onKeyDown={handleTriggerKeyDown}
         className={cn(
-          'group flex h-[42px] cursor-pointer items-center justify-between gap-2.5 rounded-control border bg-white px-3.5 text-xs font-medium text-text-primary shadow-xs transition-all duration-150 select-none outline-none',
+          'group flex h-[42px] cursor-pointer items-center justify-between gap-2.5 rounded-control border bg-surface-card px-3.5 text-xs font-medium text-text-primary shadow-xs transition-all duration-150 select-none outline-none',
           'hover:border-border-default/80 hover:bg-surface-canvas/60 active:scale-[0.99]',
           'focus-visible:ring-2 focus-visible:ring-brand-primary/20 focus-visible:border-brand-primary',
           isOpen
@@ -168,7 +168,7 @@ export function FilterDropdown<T extends string = string>({
           tabIndex={-1}
           aria-label={label}
           onKeyDown={handleMenuKeyDown}
-          className="absolute left-0 top-[calc(100%+6px)] z-50 min-w-[200px] origin-top-left overflow-hidden rounded-control border border-border-default bg-white py-1.5 shadow-lg shadow-black/8 outline-none animate-in fade-in-0 zoom-in-95 duration-150"
+          className="absolute left-0 top-[calc(100%+6px)] z-50 min-w-[200px] origin-top-left overflow-hidden rounded-control border border-border-default bg-surface-card py-1.5 shadow-lg shadow-black/40 outline-none animate-in fade-in-0 zoom-in-95 duration-150"
         >
           {menuTitle && (
             <div className="border-b border-border-subtle/60 px-3 pb-1.5 pt-1 text-[10px] font-semibold tracking-wider text-text-placeholder uppercase select-none">

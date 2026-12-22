@@ -133,7 +133,7 @@ export function PolicyComparison({ recommendation }: PolicyComparisonProps) {
       )}
 
       {excluded.length > 0 && (
-        <details className="mt-3 rounded-control border border-border-default bg-white px-3 py-2">
+        <details className="mt-3 rounded-control border border-border-default bg-surface-card px-3 py-2">
           <summary className="cursor-pointer text-[11px] font-semibold text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary">
             {excluded.length} driver{excluded.length === 1 ? '' : 's'} excluded by hard gates
           </summary>

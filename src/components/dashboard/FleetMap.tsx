@@ -111,14 +111,14 @@ export function FleetMap({ className, markers, onMarkerSelect, selectedMarkerId,
       </MapContainer>
 
       {selectedMarker && (
-        <div className="absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg bg-white/95 px-3 py-2 text-xs font-semibold text-text-primary shadow-lg backdrop-blur-md border border-border-default">
+        <div className="absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg bg-surface-card/95 px-3 py-2 text-xs font-semibold text-text-primary shadow-lg backdrop-blur-md border border-border-default">
           <span className={cn('size-2 rounded-full')} style={{ background: toneColors[selectedMarker.tone] }} />
           <span>{selectedMarker.label}</span>
           <span className="text-[10px] text-text-secondary uppercase tracking-wider font-normal">({selectedMarker.status.replace('_', ' ')})</span>
         </div>
       )}
 
-      <div className="absolute bottom-3 left-3 z-20 rounded-md bg-white/85 backdrop-blur-md px-2.5 py-1 text-[9px] font-semibold tracking-wider text-text-secondary border border-border-default">
+      <div className="absolute bottom-3 left-3 z-20 rounded-md bg-surface-card/90 backdrop-blur-md px-2.5 py-1 text-[9px] font-semibold tracking-wider text-text-secondary border border-border-default">
         {source === 'gps' ? 'OPENSTREETMAP / REAL GPS' : 'OPENSTREETMAP / BAHAWALPUR'}
       </div>
     </div>

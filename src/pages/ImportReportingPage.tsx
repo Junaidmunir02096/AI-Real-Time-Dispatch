@@ -106,9 +106,9 @@ export function ImportReportingPage() {
 
     <Card className="mt-5" padding="md">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-xs font-semibold text-text-secondary">From<input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} className="h-10 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary" /></label>
-        <label className="grid gap-1 text-xs font-semibold text-text-secondary">To<input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} className="h-10 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary" /></label>
-        <label className="grid gap-1 text-xs font-semibold text-text-secondary">Grouping<select value={period} onChange={(event) => setPeriod(event.target.value as 'daily' | 'weekly')} className="h-10 rounded-control border border-border-default bg-white px-3 text-sm font-normal text-text-primary"><option value="daily">Daily summary</option><option value="weekly">Weekly performance</option></select></label>
+        <label className="grid gap-1 text-xs font-semibold text-text-secondary">From<input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} className="h-10 rounded-control border border-border-default bg-surface-card px-3 text-sm font-normal text-text-primary" /></label>
+        <label className="grid gap-1 text-xs font-semibold text-text-secondary">To<input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} className="h-10 rounded-control border border-border-default bg-surface-card px-3 text-sm font-normal text-text-primary" /></label>
+        <label className="grid gap-1 text-xs font-semibold text-text-secondary">Grouping<select value={period} onChange={(event) => setPeriod(event.target.value as 'daily' | 'weekly')} className="h-10 rounded-control border border-border-default bg-surface-card px-3 text-sm font-normal text-text-primary"><option value="daily">Daily summary</option><option value="weekly">Weekly performance</option></select></label>
         <Button variant="secondary" onClick={() => void report.reload()}><RefreshCw size={15} aria-hidden="true" />Refresh</Button>
       </div>
     </Card>

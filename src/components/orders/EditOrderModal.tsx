@@ -80,7 +80,7 @@ export function EditOrderModal({ isOpen, onClose, onSave, order }: EditOrderModa
             id="edit-order-priority"
             value={fields.priority}
             onChange={(event) => update('priority', event.target.value as OrderPriority)}
-            className="h-11 rounded-control border border-border-default bg-white px-3.5 text-sm font-normal text-text-primary outline-none transition-shadow focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
+            className="h-11 rounded-control border border-border-default bg-surface-card px-3.5 text-sm font-normal text-text-primary outline-none transition-shadow focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
           >
             <option value="normal">Normal priority</option>
             <option value="high">High priority</option>
